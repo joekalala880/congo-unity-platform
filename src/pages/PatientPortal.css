@@ -1,0 +1,36 @@
+.patientportal-contacts {
+  margin-top: 40px;
+}
+
+.patientportal-contact-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr auto;
+  gap: 10px;
+  margin-bottom: 12px;
+  align-items: center;
+}
+
+.patientportal-contact-row input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 44px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #333;
+  background: #0d0d0d;
+  color: #fff;
+  font-size: 15px;
+}
+
+.patientportal-contact-actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+@media (max-width: 700px) {
+  .patientportal-contact-row {
+    grid-template-columns: 1fr;
+  }
+}
