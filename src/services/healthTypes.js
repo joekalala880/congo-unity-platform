@@ -38,3 +38,21 @@ export function verificationBadgeSuffix(status) {
 }
 
 export const BLOOD_TYPES = ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Unknown"];
+
+// ---------- Medical Appointments (V2) ----------
+
+export const APPOINTMENT_STATUS_LABELS = {
+  requested: "Requested",
+  confirmed: "Confirmed",
+  rescheduled: "Rescheduled",
+  cancelled: "Cancelled",
+  completed: "Completed",
+  no_show: "No-Show",
+};
+
+export function appointmentStatusBadgeSuffix(status) {
+  if (status === "confirmed" || status === "completed") return "verified";
+  if (status === "rescheduled") return "pending";
+  if (status === "cancelled" || status === "no_show") return "rejected";
+  return "pending";
+}
