@@ -1,0 +1,55 @@
+.education-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.education-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.education-filters input[type="text"],
+.education-filters select {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid #333;
+  background: #0d0d0d;
+  color: #fff;
+  flex: 1 1 180px;
+  min-width: 160px;
+}
+
+.education-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+  margin-right: 6px;
+  background: #1f2f4a;
+  color: #8bb4f2;
+}
+
+.education-empty {
+  color: #999;
+  margin-bottom: 16px;
+}
+
+@media (max-width: 700px) {
+  .education-filters {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .education-filters input[type="text"],
+  .education-filters select {
+    width: 100%;
+    flex-basis: auto;
+  }
+}
