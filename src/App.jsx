@@ -174,6 +174,12 @@ import ProcurementPortal from "./pages/ProcurementPortal";
 import ProcurementOpportunityDetails from "./pages/ProcurementOpportunityDetails";
 import MyProcurementInterests from "./pages/MyProcurementInterests";
 import MinistryProcurement from "./pages/MinistryProcurement";
+import Marketplace from "./pages/Marketplace";
+import MarketplaceListingDetails from "./pages/MarketplaceListingDetails";
+import CreateMarketplaceListing from "./pages/CreateMarketplaceListing";
+import EditMarketplaceListing from "./pages/EditMarketplaceListing";
+import MyMarketplaceListings from "./pages/MyMarketplaceListings";
+import AdminMarketplace from "./pages/AdminMarketplace";
 import GlobalSearch from "./pages/GlobalSearch";
 import JobDetails from "./pages/JobDetails";
 import BusinessDetails from "./pages/BusinessDetails";
@@ -838,6 +844,13 @@ function App() {
             </ProtectedMinistryStaff>
           }
         />
+
+        <Route path="/marketplace" element={<Marketplace />} />
+        <Route path="/marketplace/create" element={<ProtectedRoute><CreateMarketplaceListing /></ProtectedRoute>} />
+        <Route path="/marketplace/:id" element={<MarketplaceListingDetails />} />
+        <Route path="/marketplace/:listingId/edit" element={<ProtectedRoute><EditMarketplaceListing /></ProtectedRoute>} />
+        <Route path="/my-marketplace-listings" element={<ProtectedRoute><MyMarketplaceListings /></ProtectedRoute>} />
+        <Route path="/admin/marketplace" element={<ProtectedAdmin><AdminMarketplace /></ProtectedAdmin>} />
         <Route path="/success-stories" element={<SuccessStories />} />
         <Route path="/volunteer" element={<Volunteer />} />
 
