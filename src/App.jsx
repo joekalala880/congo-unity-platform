@@ -182,6 +182,7 @@ import MyMarketplaceListings from "./pages/MyMarketplaceListings";
 import AdminMarketplace from "./pages/AdminMarketplace";
 import AgricultureHub from "./pages/AgricultureHub";
 import AdminAgricultureHub from "./pages/AdminAgricultureHub";
+import AdminUserReports from "./pages/AdminUserReports";
 import GlobalSearch from "./pages/GlobalSearch";
 import JobDetails from "./pages/JobDetails";
 import BusinessDetails from "./pages/BusinessDetails";
@@ -856,6 +857,7 @@ function App() {
 
         <Route path="/agriculture" element={<AgricultureHub />} />
         <Route path="/admin/agriculture-hub" element={<ProtectedAdmin><AdminAgricultureHub /></ProtectedAdmin>} />
+        <Route path="/admin/user-reports" element={<ProtectedAdmin><AdminUserReports /></ProtectedAdmin>} />
         <Route path="/success-stories" element={<SuccessStories />} />
         <Route path="/volunteer" element={<Volunteer />} />
 
