@@ -164,6 +164,12 @@ import CreateStartup from "./pages/CreateStartup";
 import EditStartup from "./pages/EditStartup";
 import MyStartups from "./pages/MyStartups";
 import AdminStartupHub from "./pages/AdminStartupHub";
+import InvestmentPortal from "./pages/InvestmentPortal";
+import InvestmentOpportunityDetails from "./pages/InvestmentOpportunityDetails";
+import CreateInvestmentOpportunity from "./pages/CreateInvestmentOpportunity";
+import EditInvestmentOpportunity from "./pages/EditInvestmentOpportunity";
+import MyInvestmentOpportunities from "./pages/MyInvestmentOpportunities";
+import AdminInvestmentPortal from "./pages/AdminInvestmentPortal";
 import GlobalSearch from "./pages/GlobalSearch";
 import JobDetails from "./pages/JobDetails";
 import BusinessDetails from "./pages/BusinessDetails";
@@ -809,6 +815,13 @@ function App() {
         <Route path="/startups/:startupId/edit" element={<ProtectedRoute><EditStartup /></ProtectedRoute>} />
         <Route path="/my-startups" element={<ProtectedRoute><MyStartups /></ProtectedRoute>} />
         <Route path="/admin/startup-hub" element={<ProtectedAdmin><AdminStartupHub /></ProtectedAdmin>} />
+
+        <Route path="/investment" element={<InvestmentPortal />} />
+        <Route path="/investment/create" element={<ProtectedRoute><CreateInvestmentOpportunity /></ProtectedRoute>} />
+        <Route path="/investment/:id" element={<InvestmentOpportunityDetails />} />
+        <Route path="/investment/:opportunityId/edit" element={<ProtectedRoute><EditInvestmentOpportunity /></ProtectedRoute>} />
+        <Route path="/my-investment-opportunities" element={<ProtectedRoute><MyInvestmentOpportunities /></ProtectedRoute>} />
+        <Route path="/admin/investment" element={<ProtectedAdmin><AdminInvestmentPortal /></ProtectedAdmin>} />
         <Route path="/success-stories" element={<SuccessStories />} />
         <Route path="/volunteer" element={<Volunteer />} />
 
