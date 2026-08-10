@@ -12,6 +12,7 @@ import {
   markConversationRead,
   sendMessage,
 } from "../services/messagingService";
+import { blockUser, isBlockedByMe, reportUser, unblockUser } from "../services/messagingSafetyService";
 import "./DirectMessages.css";
 
 function profileName(profile) {
@@ -68,6 +69,11 @@ function DirectMessages() {
 
   const [showSearch, setShowSearch] = useState(false);
   const [search, setSearch] = useState("");
+
+  const [blockedByMe, setBlockedByMe] = useState(false);
+  const [showReportForm, setShowReportForm] = useState(false);
+  const [reportReason, setReportReason] = useState("");
+  const [reportSent, setReportSent] = useState(false);
 
   const bottomRef = useRef(null);
 
@@ -184,6 +190,54 @@ function DirectMessages() {
   const selectedConversation = conversations.find((c) => c.id === selectedId) || null;
   const otherUid = selectedConversation?.participants.find((p) => p !== user?.uid);
   const otherProfile = otherUid ? profilesById[otherUid] : null;
+
+  useEffect(() => {
+    (async () => {
+      setShowReportForm(false);
+      setReportReason("");
+      setReportSent(false);
+      if (!user || !otherUid) {
+        setBlockedByMe(false);
+        return;
+      }
+      try {
+        setBlockedByMe(await isBlockedByMe(user, otherUid));
+      } catch (err) {
+        console.error("Failed to check block status:", err);
+      }
+    })();
+  }, [user, otherUid]);
+
+  const handleToggleBlock = async () => {
+    if (!user || !otherUid) return;
+    setActionError("");
+    try {
+      if (blockedByMe) {
+        await unblockUser(user, otherUid);
+        setBlockedByMe(false);
+      } else {
+        await blockUser(user, otherUid);
+        setBlockedByMe(true);
+      }
+    } catch (err) {
+      console.error("Failed to update block status:", err);
+      setActionError("Couldn't update block status. Please try again.");
+    }
+  };
+
+  const handleSubmitReport = async (e) => {
+    e.preventDefault();
+    if (!user || !otherUid || !reportReason.trim()) return;
+    setActionError("");
+    try {
+      await reportUser(user, otherUid, reportReason.trim(), selectedConversation?.id || "");
+      setReportSent(true);
+      setReportReason("");
+    } catch (err) {
+      console.error("Failed to submit report:", err);
+      setActionError("Couldn't submit your report. Please try again.");
+    }
+  };
 
   const handleSend = async () => {
     if (!text.trim() || sending || !selectedConversation || !user || !otherProfile) return;
@@ -365,7 +419,29 @@ function DirectMessages() {
                   <strong>{profileName(otherProfile)}</strong>
                   {otherProfile && <VerificationBadge status={otherProfile.status} />}
                 </div>
+                <div className="dm-thread-header-actions">
+                  <button type="button" onClick={handleToggleBlock}>{blockedByMe ? "Unblock" : "Block"}</button>
+                  <button type="button" onClick={() => setShowReportForm((v) => !v)}>Report</button>
+                </div>
               </div>
+
+              {showReportForm && (
+                <div className="dm-report-form">
+                  {reportSent ? (
+                    <p>Thanks — your report was submitted for review.</p>
+                  ) : (
+                    <form onSubmit={handleSubmitReport}>
+                      <label>
+                        <span>Why are you reporting {profileName(otherProfile)}?</span>
+                        <textarea value={reportReason} onChange={(e) => setReportReason(e.target.value)} required />
+                      </label>
+                      <button type="submit">Submit Report</button>
+                    </form>
+                  )}
+                </div>
+              )}
+
+              {blockedByMe && <p className="dm-empty">You've blocked this user. Unblock them to send new messages.</p>}
 
               <div className="dm-thread-messages">
                 {messagesLoading ? (
@@ -395,9 +471,9 @@ function DirectMessages() {
                   onKeyDown={handleKeyDown}
                   placeholder="Write a message… (Enter to send, Shift+Enter for a new line)"
                   aria-label="Message text"
-                  disabled={sending}
+                  disabled={sending || blockedByMe}
                 />
-                <button type="button" onClick={handleSend} disabled={sending || !text.trim()}>
+                <button type="button" onClick={handleSend} disabled={sending || blockedByMe || !text.trim()}>
                   {sending ? "Sending…" : "Send"}
                 </button>
               </div>
