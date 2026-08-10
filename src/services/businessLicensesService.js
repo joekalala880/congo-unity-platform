@@ -1,5 +1,6 @@
 import { collection, doc, getDocs, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
 import { db } from "../firebase";
+import { getUserEmail, notifyRegistryOwner } from "./registryAuditService";
 
 const COLLECTION = "businessLicenses";
 
@@ -48,26 +49,40 @@ function toIsoDate(date) {
 // component — same reasoning as driverLicensesService.js's
 // generateDriverLicense(): a `new Date()` call inside a component body
 // trips the react-hooks/purity lint rule.
-export async function issueLicense(licenseNumber) {
+export async function issueLicense(staffUser, license) {
   const issueDate = toIsoDate(new Date());
   const expiration = new Date();
   expiration.setFullYear(expiration.getFullYear() + LICENSE_VALIDITY_YEARS);
   const expirationDate = toIsoDate(expiration);
 
-  await updateDoc(doc(db, COLLECTION, licenseNumber), {
+  await updateDoc(doc(db, COLLECTION, license.licenseNumber), {
     status: "active",
     statusReason: "",
     issueDate,
     expirationDate,
     updatedAt: serverTimestamp(),
   });
+
+  const email = await getUserEmail(license.ownerUserId);
+  await notifyRegistryOwner(email, staffUser, {
+    type: "Business License Update",
+    message: `${license.businessName}'s ${license.licenseType || "business"} license (${license.licenseNumber}) was issued and is now active.`,
+    relatedRoute: "/business-portal",
+  });
 }
 
-export async function setLicenseStatus(licenseNumber, status, statusReason = "") {
-  await updateDoc(doc(db, COLLECTION, licenseNumber), {
+export async function setLicenseStatus(staffUser, license, status, statusReason = "") {
+  await updateDoc(doc(db, COLLECTION, license.licenseNumber), {
     status,
     statusReason,
     updatedAt: serverTimestamp(),
+  });
+
+  const email = await getUserEmail(license.ownerUserId);
+  await notifyRegistryOwner(email, staffUser, {
+    type: "Business License Update",
+    message: `${license.businessName}'s ${license.licenseType || "business"} license (${license.licenseNumber}) is now ${status}${statusReason ? `: ${statusReason}` : "."}`,
+    relatedRoute: "/business-portal",
   });
 }
 

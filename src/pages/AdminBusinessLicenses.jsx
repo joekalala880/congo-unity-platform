@@ -48,7 +48,7 @@ function AdminBusinessLicenses() {
   const approve = async (license) => {
     setBusyId(license.licenseNumber);
     try {
-      await issueLicense(license.licenseNumber);
+      await issueLicense(staff, license);
       await logBusinessAdminAction(staff, { action: "license_issued", targetType: "businessLicense", targetId: license.licenseNumber });
       await loadAll();
     } catch (err) {
@@ -68,7 +68,7 @@ function AdminBusinessLicenses() {
     }
     setBusyId(license.licenseNumber);
     try {
-      await setLicenseStatus(license.licenseNumber, "rejected", reason.trim());
+      await setLicenseStatus(staff, license, "rejected", reason.trim());
       await logBusinessAdminAction(staff, { action: "license_rejected", targetType: "businessLicense", targetId: license.licenseNumber, details: reason.trim() });
       await loadAll();
     } catch (err) {
@@ -88,7 +88,7 @@ function AdminBusinessLicenses() {
     }
     setBusyId(license.licenseNumber);
     try {
-      await setLicenseStatus(license.licenseNumber, status, reason.trim());
+      await setLicenseStatus(staff, license, status, reason.trim());
       await logBusinessAdminAction(staff, { action: `license_${status}`, targetType: "businessLicense", targetId: license.licenseNumber, details: reason.trim() });
       await loadAll();
     } catch (err) {
