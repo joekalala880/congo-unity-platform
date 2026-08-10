@@ -2890,5 +2890,127 @@ service cloud.firestore {
 
       allow delete: if isAdmin() || (isSignedIn() && request.auth.uid == candidateId);
     }
+
+    // ---------- Business/Economy Platform V6.0 Phase 4: Licensing ----------
+    // Same shape as driverLicenses (a supervisor/staff-tier-only lifecycle,
+    // required reason on suspend/revoke/reject), except the owner
+    // self-requests instead of a separate application collection preceding
+    // it — a business already has one authoritative record
+    // (businessRegistry) to request against, so a whole extra
+    // "businessLicenseApplications" collection would just be indirection.
+    match /businessLicenses/{licenseNumber} {
+      allow read: if isAdmin()
+        || canStaffBusinessRegistry()
+        || isMinistryStaffOf('commerce')
+        || (isSignedIn() && resource.data.ownerUserId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.licenseNumber == licenseNumber
+        && request.resource.data.ownerUserId == request.auth.uid
+        && isNonEmptyString(request.resource.data.registrationNumber)
+        && get(/databases/$(database)/documents/businessRegistry/$(request.resource.data.registrationNumber)).data.ownerUserId == request.auth.uid
+        && isNonEmptyString(request.resource.data.businessName)
+        && isNonEmptyString(request.resource.data.licenseType)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.statusReason == ''
+        && request.resource.data.issueDate == ''
+        && request.resource.data.expirationDate == ''
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'licenseNumber', 'registrationNumber', 'businessName', 'ownerUserId',
+             'licenseType', 'issuingAuthority', 'renewalOf', 'status', 'statusReason',
+             'issueDate', 'expirationDate', 'createdAt', 'createdBy', 'updatedAt'
+           ]);
+
+      // Staff-tier only (Registry business officer or Commerce ministry
+      // staff, or Super Admin) — the owner can request a license but never
+      // self-approve/self-issue/self-suspend it. Identity/linkage fields
+      // are immutable; suspending/revoking/rejecting requires a reason.
+      allow update: if (canStaffBusinessRegistry() || isMinistryStaffOf('commerce') || isAdmin())
+        && request.resource.data.licenseNumber == resource.data.licenseNumber
+        && request.resource.data.registrationNumber == resource.data.registrationNumber
+        && request.resource.data.ownerUserId == resource.data.ownerUserId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.status in ['pending', 'active', 'expired', 'suspended', 'revoked', 'rejected']
+        && (
+          !(request.resource.data.status in ['suspended', 'revoked', 'rejected'])
+          || isNonEmptyString(request.resource.data.statusReason)
+        )
+        && request.resource.data.keys().hasOnly([
+             'licenseNumber', 'registrationNumber', 'businessName', 'ownerUserId',
+             'licenseType', 'issuingAuthority', 'renewalOf', 'status', 'statusReason',
+             'issueDate', 'expirationDate', 'createdAt', 'createdBy', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Business/Economy Platform V6.0 Phase 1: Business Staff ----------
+    // Data/visibility only in V1 — being listed here does NOT itself grant
+    // any extra permission over jobs/applications (jobs.rules still checks
+    // employerId alone); this is a team roster, not a delegated-access
+    // system yet. Deterministic doc ID ({registrationNumber}_{staffUserId})
+    // dedupes the same way courseRegistrations/teacherAssignments do.
+    match /businessStaff/{staffEntryId} {
+      allow read: if isAdmin()
+        || canStaffBusinessRegistry()
+        || isMinistryStaffOf('commerce')
+        || (isSignedIn() && (resource.data.ownerUserId == request.auth.uid || resource.data.staffUserId == request.auth.uid));
+
+      allow create: if isSignedIn()
+        && staffEntryId == request.resource.data.registrationNumber + '_' + request.resource.data.staffUserId
+        && request.resource.data.ownerUserId == request.auth.uid
+        && get(/databases/$(database)/documents/businessRegistry/$(request.resource.data.registrationNumber)).data.ownerUserId == request.auth.uid
+        && isNonEmptyString(request.resource.data.staffUserId)
+        && isNonEmptyString(request.resource.data.staffName)
+        && request.resource.data.role in ['recruiter', 'manager']
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'registrationNumber', 'ownerUserId', 'staffUserId', 'staffName',
+             'role', 'status', 'createdAt', 'updatedAt'
+           ]);
+
+      // Only the owner can change a staff entry (e.g. deactivate) — never
+      // the staff member themselves, and never the ministry/registry
+      // (oversight read-only, matching businessRegistry's own widening).
+      allow update: if isSignedIn() && resource.data.ownerUserId == request.auth.uid
+        && request.resource.data.registrationNumber == resource.data.registrationNumber
+        && request.resource.data.ownerUserId == resource.data.ownerUserId
+        && request.resource.data.staffUserId == resource.data.staffUserId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.role in ['recruiter', 'manager']
+        && request.resource.data.status in ['active', 'inactive']
+        && request.resource.data.keys().hasOnly([
+             'registrationNumber', 'ownerUserId', 'staffUserId', 'staffName',
+             'role', 'status', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin() || (isSignedIn() && resource.data.ownerUserId == request.auth.uid);
+    }
+
+    // Append-only, same shape as healthAuditLogs/educationAuditLogs — logs
+    // license lifecycle decisions (issue/reject/suspend/revoke). Business
+    // owner actions (requesting a license, adding staff) are NOT logged
+    // here — this trail is for staff/ministry decisions specifically.
+    match /businessAuditLogs/{logId} {
+      allow read: if isAdmin() || canStaffBusinessRegistry() || isMinistryStaffOf('commerce');
+
+      allow create: if (canStaffBusinessRegistry() || isMinistryStaffOf('commerce') || isAdmin())
+        && request.resource.data.adminId == request.auth.uid
+        && isNonEmptyString(request.resource.data.action)
+        && isNonEmptyString(request.resource.data.targetType)
+        && isNonEmptyString(request.resource.data.targetId)
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'action', 'targetType', 'targetId', 'adminId', 'adminEmail', 'details', 'createdAt'
+           ]);
+
+      allow update: if false;
+      allow delete: if false;
+    }
   }
 }
