@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { getStartup } from "../services/startupsService";
 import { stageLabel } from "../services/startupTypes";
+import ReportContentButton from "../components/ReportContentButton";
 import "./StartupHubPlatform.css";
 
 function StartupDetails() {
@@ -72,6 +73,8 @@ function StartupDetails() {
           </>
         )}
       </div>
+
+      <ReportContentButton targetType="startup" targetId={id} targetTitle={startup.name} />
 
       <Link to="/startups"><button type="button">Back to Startup Hub</button></Link>
     </section>

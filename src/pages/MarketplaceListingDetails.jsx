@@ -5,6 +5,7 @@ import { auth } from "../firebase";
 import { getListing } from "../services/marketplaceListingsService";
 import { sendInquiry } from "../services/marketplaceInquiriesService";
 import { marketplaceCategoryLabel } from "../services/marketplaceTypes";
+import ReportContentButton from "../components/ReportContentButton";
 import "./CrisisForms.css";
 import "./StartupHubPlatform.css";
 import "./InvestmentPortal.css";
@@ -114,6 +115,8 @@ function MarketplaceListingDetails() {
           )}
         </div>
       )}
+
+      <ReportContentButton targetType="marketplaceListing" targetId={id} targetTitle={listing.title} />
 
       <Link to="/marketplace"><button type="button">Back to Marketplace</button></Link>
     </section>

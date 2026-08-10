@@ -5,6 +5,7 @@ import { auth } from "../firebase";
 import { getOpportunity } from "../services/investmentOpportunitiesService";
 import { expressInterest } from "../services/investmentInterestsService";
 import { fundingTypeLabel } from "../services/investmentTypes";
+import ReportContentButton from "../components/ReportContentButton";
 import "./CrisisForms.css";
 import "./StartupHubPlatform.css";
 import "./InvestmentPortal.css";
@@ -120,6 +121,8 @@ function InvestmentOpportunityDetails() {
           )}
         </div>
       )}
+
+      <ReportContentButton targetType="investmentOpportunity" targetId={id} targetTitle={opportunity.title} />
 
       <Link to="/investment"><button type="button">Back to Investment Portal</button></Link>
     </section>

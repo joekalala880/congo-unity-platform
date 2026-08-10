@@ -7,6 +7,7 @@ import { useIdDocumentUpload } from "../hooks/useIdDocumentUpload";
 import { getJob } from "../services/jobsService";
 import { applyToJob, getMyApplicationForJob } from "../services/jobApplicationsService";
 import { APPLICATION_STATUS_LABELS, JOB_REPORT_REASONS, applicationStatusBadgeSuffix } from "../services/jobTypes";
+import { reportUser } from "../services/messagingSafetyService";
 import "./JobDetails.css";
 
 function JobDetails() {
@@ -136,6 +137,26 @@ function JobDetails() {
     }
   };
 
+  // Reuses the generic userReports flow (Phase 12) — an "abusive
+  // employer" report is a report against a USER (the employer), distinct
+  // from "Report Job" above, which flags the posting itself (jobReports).
+  const handleReportEmployer = async () => {
+    if (!user) {
+      alert("Please log in to report an employer.");
+      return;
+    }
+    const reason = window.prompt("Describe the abusive behavior you experienced from this employer:");
+    if (reason === null || !reason.trim()) return;
+
+    try {
+      await reportUser(user, job.employerId, reason.trim());
+      alert("Thanks — this employer has been reported to our admin team.");
+    } catch (err) {
+      console.error("Failed to report employer:", err);
+      alert("Couldn't submit your report. Please try again.");
+    }
+  };
+
   const handleApply = async () => {
     if (!user) {
       alert("Please log in to apply.");
@@ -223,6 +244,7 @@ function JobDetails() {
         <div className="jobdet-actions">
           <button type="button" onClick={toggleSave}>{isSaved ? "★ Saved" : "☆ Save Job"}</button>
           {user && <button type="button" onClick={handleReport}>Report Job</button>}
+          {user && <button type="button" onClick={handleReportEmployer}>Report Employer</button>}
           <Link to="/jobs"><button type="button">Back to Jobs</button></Link>
         </div>
 
