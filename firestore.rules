@@ -488,12 +488,13 @@ service cloud.firestore {
         && isNonEmptyString(request.resource.data.companyName)
         && request.resource.data.status == 'pending_approval'
         && request.resource.data.rejectionReason == ''
+        && request.resource.data.applicationCount == 0
         && request.resource.data.createdAt is timestamp
         && request.resource.data.updatedAt is timestamp
         && request.resource.data.keys().hasOnly([
              'employerId', 'employerEmail', 'companyName', 'title', 'description',
              'category', 'type', 'locationType', 'location', 'experienceLevel',
-             'salaryRange', 'status', 'rejectionReason', 'createdAt', 'updatedAt', 'closedAt'
+             'salaryRange', 'status', 'rejectionReason', 'applicationCount', 'createdAt', 'updatedAt', 'closedAt'
            ]);
 
       allow update: if isAdmin()
@@ -511,6 +512,19 @@ service cloud.firestore {
                'title', 'description', 'category', 'type', 'locationType', 'location',
                'experienceLevel', 'salaryRange', 'status', 'updatedAt', 'closedAt'
              ])
+        )
+        // Business/Economy Platform V6.0 Phase 14 — a denormalized
+        // aggregate, bumped by ANY applicant (not just the employer),
+        // same "safe +1-only, no other field touched" shape as the
+        // businesses collection's ratingSum/reviewCount branch just
+        // above and the counters collection's own increment rule. Powers
+        // "employment activity" analytics without exposing individual
+        // jobApplications documents (which stay employer/applicant/
+        // admin-only for candidate privacy).
+        || (
+          isSignedIn()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['applicationCount', 'updatedAt'])
+          && request.resource.data.applicationCount == resource.data.applicationCount + 1
         );
 
       allow delete: if isAdmin();
@@ -3592,6 +3606,29 @@ service cloud.firestore {
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
 
       allow delete: if isAdmin();
+    }
+
+    // ---------- Business/Economy Platform V6.0 Phase 14: Analytics ----------
+    // Best-effort view counters for business/job detail pages — same
+    // "signed-in users only, exactly +1 per write, no other field"
+    // shape as the counters collection, so a page view can never be
+    // spammed into an arbitrary jump or reset. Doc ID
+    // `businesses_<id>` / `jobs_<id>` so one collection covers both
+    // instead of adding a views field to each of those two collections
+    // directly (which would have meant reopening their create/update
+    // allowlists a second time in this same phase).
+    match /contentViewCounters/{counterId} {
+      allow read: if true;
+
+      allow create: if isSignedIn()
+        && request.resource.data.keys().hasOnly(['value'])
+        && request.resource.data.value == 1;
+
+      allow update: if isSignedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['value'])
+        && request.resource.data.value == resource.data.value + 1;
+
+      allow delete: if false;
     }
   }
 }
