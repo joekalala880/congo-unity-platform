@@ -2045,6 +2045,11 @@ service cloud.firestore {
       allow read: if isSignedIn()
         && (request.auth.uid == resource.data.senderId || request.auth.uid == resource.data.recipientId);
 
+      // Business/Economy Platform V6.0 Phase 12 — a recipient who has
+      // blocked the sender (blockedUsers doc ID `recipientUid_senderUid`)
+      // cannot receive new messages from them. Existing history and the
+      // conversation doc itself are untouched; this only closes the door
+      // on further sends.
       allow create: if isSignedIn()
         && request.resource.data.senderId == request.auth.uid
         && isNonEmptyString(request.resource.data.recipientId)
@@ -2053,6 +2058,7 @@ service cloud.firestore {
         && isNonEmptyString(request.resource.data.text)
         && request.resource.data.read == false
         && request.resource.data.createdAt is timestamp
+        && !exists(/databases/$(database)/documents/blockedUsers/$(request.resource.data.recipientId + '_' + request.auth.uid))
         && request.resource.data.keys().hasOnly(['conversationId', 'senderId', 'recipientId', 'text', 'read', 'createdAt']);
 
       // Only the recipient may flip `read` to true — a read receipt, not an
@@ -3493,6 +3499,61 @@ service cloud.firestore {
              'opportunityType', 'name', 'description', 'organization', 'province',
              'applicationUrl', 'status', 'createdBy', 'createdAt', 'updatedAt'
            ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Business/Economy Platform V6.0 Phase 12: Messaging safety ----------
+    // Blocking and reporting for the existing generic conversations/
+    // messages system (unchanged — Candidate<->Employer, Business<->
+    // Commerce Ministry, and Investor<->Business messaging were already
+    // possible with zero new collections, since any two signed-in users
+    // can already message each other; this phase only adds what was
+    // actually missing).
+    //
+    // Doc ID `blockerUid_blockedUid` — deterministic, so "did A block B"
+    // is a single get()/exists() away (see the messages create rule
+    // above), and a duplicate block is just an idempotent overwrite.
+    match /blockedUsers/{blockId} {
+      allow read: if isSignedIn() && request.auth.uid == resource.data.blockerUserId;
+
+      allow create: if isSignedIn()
+        && blockId == request.auth.uid + '_' + request.resource.data.blockedUserId
+        && request.resource.data.blockerUserId == request.auth.uid
+        && isNonEmptyString(request.resource.data.blockedUserId)
+        && request.resource.data.blockedUserId != request.auth.uid
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.keys().hasOnly(['blockerUserId', 'blockedUserId', 'createdAt']);
+
+      allow update: if false;
+
+      // Unblocking — only the blocker.
+      allow delete: if isSignedIn() && request.auth.uid == resource.data.blockerUserId;
+    }
+
+    // A user reporting another user's messaging conduct — admin-moderated,
+    // same owner-submits/admin-reviews shape as businessReports/crisisReports.
+    match /userReports/{reportId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.reporterUserId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.reporterUserId == request.auth.uid
+        && isNonEmptyString(request.resource.data.reportedUserId)
+        && request.resource.data.reportedUserId != request.auth.uid
+        && isNonEmptyString(request.resource.data.reason)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'reporterUserId', 'reportedUserId', 'conversationId', 'reason', 'status', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if isAdmin()
+        && request.resource.data.reporterUserId == resource.data.reporterUserId
+        && request.resource.data.reportedUserId == resource.data.reportedUserId
+        && request.resource.data.reason == resource.data.reason
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.status in ['pending', 'reviewed', 'dismissed', 'actioned']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
 
       allow delete: if isAdmin();
     }
