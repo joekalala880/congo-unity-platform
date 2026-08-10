@@ -2076,10 +2076,15 @@ service cloud.firestore {
       //    or any of the 5 registry roles) — any `type`, no
       //    self-attribution required. Widened from isAdmin() to
       //    isGovStaff() alongside the Embassy Portal's appointment
-      //    management, and to isAnyRegistryStaff() alongside the National
+      //    management, to isAnyRegistryStaff() alongside the National
       //    Registry Platform's lifecycle notifications (a registry officer
       //    creating/suspending/transferring a record needs to be able to
-      //    notify the owner, same reasoning as gov staff).
+      //    notify the owner, same reasoning as gov staff), and to
+      //    isMinistryStaff() alongside Business/Economy Platform V6.0
+      //    Phase 11 (a ministry staffer — e.g. Commerce issuing a business
+      //    license, or any ministry publishing/triaging a procurement
+      //    opportunity — needs the same "notify the affected party" ability
+      //    every other staff category already has).
       //  - A regular signed-in user, but only for the specific self-service
       //    types they can legitimately trigger themselves (a new message, a
       //    new follower, or their own client-computed "your driver's
@@ -2097,10 +2102,12 @@ service cloud.firestore {
         && (
           isGovStaff()
           || isAnyRegistryStaff()
+          || isMinistryStaff()
           || (
             isSignedIn()
             && request.resource.data.type in [
                  'New Message', 'New Follower', 'Job Application Update',
+                 'New Applicant Received',
                  'RSVP Confirmed', 'Event Updated', 'Event Cancelled',
                  'License Expiration Reminder', 'Document Expiration Reminder',
                  'Application Submitted'
