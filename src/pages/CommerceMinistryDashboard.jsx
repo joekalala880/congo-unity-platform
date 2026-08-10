@@ -69,6 +69,26 @@ function CommerceMinistryDashboard() {
     return Object.entries(counts).sort((a, b) => b[1] - a[1]);
   }, [registrations, businessById]);
 
+  // Business/Economy Platform V6.0 Phase 14 — industry breakdown, same
+  // shape as the existing province breakdown just above.
+  const registrationsByIndustry = useMemo(() => {
+    const counts = {};
+    registrations.forEach((r) => {
+      const listing = businessById[r.directoryListingId];
+      const key = listing?.category || "Unspecified";
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  }, [registrations, businessById]);
+
+  // Aggregate only — jobs.applicationCount (Phase 14), never individual
+  // jobApplications documents, which stay employer/applicant/admin-only
+  // for candidate privacy.
+  const totalApplications = useMemo(
+    () => jobs.reduce((sum, j) => sum + (j.applicationCount || 0), 0),
+    [jobs]
+  );
+
   if (ministryLoading) {
     return <section className="register-section"><p>Checking permissions…</p></section>;
   }
@@ -99,9 +119,12 @@ function CommerceMinistryDashboard() {
         <>
           <div className="admcrisis-stats">
             <div className="admcrisis-stat"><span>{registrations.length}</span>Registered Businesses</div>
+            <div className="admcrisis-stat"><span>{registrationsByStatus.active || 0}</span>Verified</div>
+            <div className="admcrisis-stat"><span>{registrationsByStatus.suspended || 0}</span>Suspended</div>
             <div className="admcrisis-stat"><span>{registrationsByStatus.pending || 0}</span>Pending Verification</div>
             <div className="admcrisis-stat"><span>{licenses.filter((l) => l.status === "pending").length}</span>Pending Licenses</div>
             <div className="admcrisis-stat"><span>{jobs.length}</span>Published Jobs</div>
+            <div className="admcrisis-stat"><span>{totalApplications}</span>Applications Received (Employment Activity)</div>
           </div>
 
           <div className="admcrisis-section">
@@ -153,6 +176,22 @@ function CommerceMinistryDashboard() {
                 {registrationsByProvince.map(([province, count]) => (
                   <div className="admcrisis-row-inline" key={province}>
                     <span>{province}</span>
+                    <span>{count}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="admcrisis-section">
+            <h2>Registrations by Industry</h2>
+            {registrationsByIndustry.length === 0 ? (
+              <p className="admcrisis-empty">No registrations yet.</p>
+            ) : (
+              <div className="admcrisis-list">
+                {registrationsByIndustry.map(([industry, count]) => (
+                  <div className="admcrisis-row-inline" key={industry}>
+                    <span>{industry}</span>
                     <span>{count}</span>
                   </div>
                 ))}
