@@ -154,6 +154,9 @@ import CourseRegistration from "./pages/CourseRegistration";
 import AdminCourses from "./pages/AdminCourses";
 import TeacherPortal from "./pages/TeacherPortal";
 import EducationMinistryDashboard from "./pages/EducationMinistryDashboard";
+import CandidateProfile from "./pages/CandidateProfile";
+import BusinessOwnerPortal from "./pages/BusinessOwnerPortal";
+import CommerceMinistryDashboard from "./pages/CommerceMinistryDashboard";
 import GlobalSearch from "./pages/GlobalSearch";
 import JobDetails from "./pages/JobDetails";
 import BusinessDetails from "./pages/BusinessDetails";
@@ -758,6 +761,30 @@ function App() {
           element={
             <ProtectedMinistryStaff>
               <EducationMinistryDashboard />
+            </ProtectedMinistryStaff>
+          }
+        />
+        <Route
+          path="/candidate-profile"
+          element={
+            <ProtectedRoute>
+              <CandidateProfile />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/business-portal"
+          element={
+            <ProtectedRoute>
+              <BusinessOwnerPortal />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/commerce/dashboard"
+          element={
+            <ProtectedMinistryStaff>
+              <CommerceMinistryDashboard />
             </ProtectedMinistryStaff>
           }
         />
