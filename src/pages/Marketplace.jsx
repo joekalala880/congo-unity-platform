@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../firebase";
 import { listApprovedListings } from "../services/marketplaceListingsService";
@@ -9,6 +9,7 @@ import "./StartupHubPlatform.css";
 import "./InvestmentPortal.css";
 
 function Marketplace() {
+  const [searchParams] = useSearchParams();
   const [user, setUser] = useState(null);
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -16,7 +17,7 @@ function Marketplace() {
 
   const [search, setSearch] = useState("");
   const [provinceFilter, setProvinceFilter] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState(searchParams.get("category") || "all");
 
   const loadAll = useCallback(async () => {
     setLoading(true);
