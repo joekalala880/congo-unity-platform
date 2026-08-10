@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { collection, getDocs } from "firebase/firestore";
 import { db, auth } from "../firebase";
 import useMinistryRole from "../hooks/useMinistryRole";
@@ -160,6 +161,7 @@ function MinistryDashboard() {
         <h1>{ministry?.name || "Ministry Portal"}</h1>
         <p>{ministry?.description}</p>
         {ministryRole && <p className="admapp-row-meta">Signed in as {MINISTRY_ROLE_LABELS[ministryRole]}</p>}
+        <Link to="/ministry/procurement"><button type="button">Procurement Opportunities</button></Link>
       </div>
 
       {error && <p className="register-form__error" role="alert">{error}</p>}
