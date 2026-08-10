@@ -85,6 +85,7 @@ function AdminDashboard() {
         <Link to="/admin/marketplace">Marketplace Administration</Link>
         <Link to="/admin/agriculture-hub">Agriculture Hub Administration</Link>
         <Link to="/admin/user-reports">User Reports</Link>
+        <Link to="/admin/content-reports">Content Reports (Fraud &amp; Moderation)</Link>
       </aside>
 
       <main className="admin-main">
