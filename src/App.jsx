@@ -184,6 +184,7 @@ import AgricultureHub from "./pages/AgricultureHub";
 import AdminAgricultureHub from "./pages/AdminAgricultureHub";
 import AdminUserReports from "./pages/AdminUserReports";
 import AdminContentReports from "./pages/AdminContentReports";
+import BusinessAnalytics from "./pages/BusinessAnalytics";
 import GlobalSearch from "./pages/GlobalSearch";
 import JobDetails from "./pages/JobDetails";
 import BusinessDetails from "./pages/BusinessDetails";
@@ -804,6 +805,14 @@ function App() {
           element={
             <ProtectedRoute>
               <BusinessOwnerPortal />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/business-portal/analytics"
+          element={
+            <ProtectedRoute>
+              <BusinessAnalytics />
             </ProtectedRoute>
           }
         />
