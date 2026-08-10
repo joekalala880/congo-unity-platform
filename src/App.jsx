@@ -170,6 +170,10 @@ import CreateInvestmentOpportunity from "./pages/CreateInvestmentOpportunity";
 import EditInvestmentOpportunity from "./pages/EditInvestmentOpportunity";
 import MyInvestmentOpportunities from "./pages/MyInvestmentOpportunities";
 import AdminInvestmentPortal from "./pages/AdminInvestmentPortal";
+import ProcurementPortal from "./pages/ProcurementPortal";
+import ProcurementOpportunityDetails from "./pages/ProcurementOpportunityDetails";
+import MyProcurementInterests from "./pages/MyProcurementInterests";
+import MinistryProcurement from "./pages/MinistryProcurement";
 import GlobalSearch from "./pages/GlobalSearch";
 import JobDetails from "./pages/JobDetails";
 import BusinessDetails from "./pages/BusinessDetails";
@@ -822,6 +826,18 @@ function App() {
         <Route path="/investment/:opportunityId/edit" element={<ProtectedRoute><EditInvestmentOpportunity /></ProtectedRoute>} />
         <Route path="/my-investment-opportunities" element={<ProtectedRoute><MyInvestmentOpportunities /></ProtectedRoute>} />
         <Route path="/admin/investment" element={<ProtectedAdmin><AdminInvestmentPortal /></ProtectedAdmin>} />
+
+        <Route path="/procurement" element={<ProcurementPortal />} />
+        <Route path="/procurement/:id" element={<ProcurementOpportunityDetails />} />
+        <Route path="/my-procurement-interests" element={<ProtectedRoute><MyProcurementInterests /></ProtectedRoute>} />
+        <Route
+          path="/ministry/procurement"
+          element={
+            <ProtectedMinistryStaff>
+              <MinistryProcurement />
+            </ProtectedMinistryStaff>
+          }
+        />
         <Route path="/success-stories" element={<SuccessStories />} />
         <Route path="/volunteer" element={<Volunteer />} />
 

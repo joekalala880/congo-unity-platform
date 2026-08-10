@@ -112,6 +112,8 @@ function Navbar() {
           {user && <Link to="/my-startups" onClick={closeMenu}>My Startups</Link>}
           <Link to="/investment" onClick={closeMenu}>Investment Portal</Link>
           {user && <Link to="/my-investment-opportunities" onClick={closeMenu}>My Investment Opportunities</Link>}
+          <Link to="/procurement" onClick={closeMenu}>Procurement Portal</Link>
+          {user && <Link to="/my-procurement-interests" onClick={closeMenu}>My Procurement Interests</Link>}
           <Link to="/events" onClick={closeMenu}>Events & Meetups</Link>
           {user && <Link to="/my-events" onClick={closeMenu}>My Events</Link>}
           <Link to="/businesses" onClick={closeMenu}>Business Directory</Link>
