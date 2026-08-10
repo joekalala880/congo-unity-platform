@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../firebase";
 import useMinistryRole from "../hooks/useMinistryRole";
@@ -190,13 +191,18 @@ function MinistryProcurement() {
                       interests.map((interest) => (
                         <div className="admcrisis-row-inline" key={interest.id}>
                           <span>{interest.businessName} — {PROCUREMENT_INTEREST_STATUS_LABELS[interest.status] || interest.status}</span>
-                          {interest.status === "new" && (
-                            <div className="admcrisis-row-actions">
-                              <button type="button" onClick={() => markInterest(interest, "reviewed")}>Reviewed</button>
-                              <button type="button" onClick={() => markInterest(interest, "shortlisted")}>Shortlist</button>
-                              <button type="button" onClick={() => markInterest(interest, "declined")}>Decline</button>
-                            </div>
-                          )}
+                          <div className="admcrisis-row-actions">
+                            <Link to={`/direct-messages?with=${interest.businessOwnerUserId}`}>
+                              <button type="button">Message</button>
+                            </Link>
+                            {interest.status === "new" && (
+                              <>
+                                <button type="button" onClick={() => markInterest(interest, "reviewed")}>Reviewed</button>
+                                <button type="button" onClick={() => markInterest(interest, "shortlisted")}>Shortlist</button>
+                                <button type="button" onClick={() => markInterest(interest, "declined")}>Decline</button>
+                              </>
+                            )}
+                          </div>
                         </div>
                       ))
                     )}

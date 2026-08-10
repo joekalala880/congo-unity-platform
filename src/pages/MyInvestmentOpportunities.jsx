@@ -128,12 +128,17 @@ function MyInvestmentOpportunities() {
                       <div className="investment-interest-row" key={interest.id}>
                         <p><strong>{interest.investorEmail}</strong> — {INTEREST_STATUS_LABELS[interest.status] || interest.status}</p>
                         <p>{interest.message}</p>
-                        {interest.status === "new" && (
-                          <div className="startup-actions">
-                            <button type="button" onClick={() => markInterest(interest.id, "contacted")}>Mark Contacted</button>
-                            <button type="button" onClick={() => markInterest(interest.id, "declined")}>Decline</button>
-                          </div>
-                        )}
+                        <div className="startup-actions">
+                          <Link to={`/direct-messages?with=${interest.investorUserId}`}>
+                            <button type="button">Message</button>
+                          </Link>
+                          {interest.status === "new" && (
+                            <>
+                              <button type="button" onClick={() => markInterest(interest.id, "contacted")}>Mark Contacted</button>
+                              <button type="button" onClick={() => markInterest(interest.id, "declined")}>Decline</button>
+                            </>
+                          )}
+                        </div>
                       </div>
                     ))
                   )}

@@ -136,6 +136,10 @@ function MyApplications() {
                   </button>
                 )}
 
+                <Link to={`/direct-messages?with=${app.employerId}`}>
+                  <button type="button">Message Employer</button>
+                </Link>
+
                 {app.status === "applied" && (
                   <button type="button" onClick={() => handleWithdraw(app.id)} disabled={busyId === app.id}>
                     {busyId === app.id ? "Withdrawing…" : "Withdraw Application"}

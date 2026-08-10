@@ -102,7 +102,10 @@ function InvestmentOpportunityDetails() {
               <Link to="/login">Log in</Link> to contact this opportunity's owner.
             </p>
           ) : sent ? (
-            <p>Your interest has been sent. The owner can now reach out to you directly.</p>
+            <p>
+              Your interest has been sent. The owner can now reach out to you directly, or{" "}
+              <Link to={`/direct-messages?with=${opportunity.ownerUserId}`}>message them</Link> yourself.
+            </p>
           ) : (
             <form className="register-form crisisform" onSubmit={submitInterest}>
               {error && <p className="register-form__error" role="alert">{error}</p>}
