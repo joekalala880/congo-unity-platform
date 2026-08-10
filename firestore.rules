@@ -3340,5 +3340,97 @@ service cloud.firestore {
 
       allow delete: if false;
     }
+
+    // ---------- Business/Economy Platform V6.0 Phase 8: Marketplace ----------
+    // Listings/inquiries only — NOT full payment/e-commerce processing.
+    // Same owner-drafts/admin-approves shape as businesses/startups/
+    // investmentOpportunities; marketplaceInquiries mirrors
+    // investmentInterests exactly (deterministic-ID dedupe, owner-triaged,
+    // buyer cannot self-inquire, only an approved listing accepts inquiries).
+    match /marketplaceListings/{listingId} {
+      allow read: if resource.data.status == 'approved'
+        || isAdmin()
+        || (isSignedIn() && resource.data.ownerUserId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.ownerUserId == request.auth.uid
+        && request.resource.data.ownerEmail == request.auth.token.email
+        && isNonEmptyString(request.resource.data.title)
+        && isNonEmptyString(request.resource.data.description)
+        && request.resource.data.category in ['agriculture', 'manufacturing', 'technology', 'construction', 'professional_services', 'local_products']
+        && request.resource.data.status in ['draft', 'pending_approval']
+        && request.resource.data.adminMessage == ''
+        && request.resource.data.featured == false
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'ownerUserId', 'ownerEmail', 'title', 'description', 'category', 'province',
+             'price', 'unit', 'quantity', 'contactPreference',
+             'status', 'adminMessage', 'featured', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (
+          isSignedIn() && resource.data.ownerUserId == request.auth.uid
+          && request.resource.data.ownerUserId == resource.data.ownerUserId
+          && request.resource.data.ownerEmail == resource.data.ownerEmail
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.featured == resource.data.featured
+          && request.resource.data.status in ['draft', 'pending_approval', 'closed']
+          && (resource.data.status != 'closed')
+          && isNonEmptyString(request.resource.data.title)
+          && isNonEmptyString(request.resource.data.description)
+          && request.resource.data.category in ['agriculture', 'manufacturing', 'technology', 'construction', 'professional_services', 'local_products']
+        )
+        || (
+          isAdmin()
+          && request.resource.data.ownerUserId == resource.data.ownerUserId
+          && request.resource.data.title == resource.data.title
+          && request.resource.data.description == resource.data.description
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.status in ['pending_approval', 'approved', 'rejected', 'closed']
+        )
+        && request.resource.data.keys().hasOnly([
+             'ownerUserId', 'ownerEmail', 'title', 'description', 'category', 'province',
+             'price', 'unit', 'quantity', 'contactPreference',
+             'status', 'adminMessage', 'featured', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin() || (isSignedIn() && resource.data.ownerUserId == request.auth.uid);
+    }
+
+    match /marketplaceInquiries/{inquiryId} {
+      allow read: if isAdmin()
+        || (isSignedIn() && resource.data.buyerUserId == request.auth.uid)
+        || (isSignedIn() && resource.data.listingOwnerId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && inquiryId == request.resource.data.listingId + '_' + request.auth.uid
+        && request.resource.data.buyerUserId == request.auth.uid
+        && request.resource.data.buyerEmail == request.auth.token.email
+        && request.resource.data.listingOwnerId
+             == get(/databases/$(database)/documents/marketplaceListings/$(request.resource.data.listingId)).data.ownerUserId
+        && request.resource.data.listingOwnerId != request.auth.uid
+        && get(/databases/$(database)/documents/marketplaceListings/$(request.resource.data.listingId)).data.status == 'approved'
+        && isNonEmptyString(request.resource.data.message)
+        && request.resource.data.status == 'new'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'listingId', 'listingOwnerId', 'buyerUserId', 'buyerEmail',
+             'message', 'status', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (isAdmin() || (isSignedIn() && resource.data.listingOwnerId == request.auth.uid))
+        && request.resource.data.listingId == resource.data.listingId
+        && request.resource.data.listingOwnerId == resource.data.listingOwnerId
+        && request.resource.data.buyerUserId == resource.data.buyerUserId
+        && request.resource.data.buyerEmail == resource.data.buyerEmail
+        && request.resource.data.message == resource.data.message
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.status in ['new', 'responded', 'declined']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if false;
+    }
   }
 }
