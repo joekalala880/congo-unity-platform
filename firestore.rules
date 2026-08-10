@@ -3012,5 +3012,147 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if false;
     }
+
+    // ---------- Business/Economy Platform V6.0 Phase 5: Startup Hub ----------
+    function isValidStartupStage() {
+      return request.resource.data.stage in ['idea', 'mvp', 'early_revenue', 'growth', 'scaling'];
+    }
+
+    // Deliberately the SAME owner-drafts/admin-approves shape as the
+    // `businesses` collection (Business Directory) — a startup profile is
+    // conceptually the same kind of record, just not tied to an official
+    // businessRegistry registration. Founders are an embedded list (capped)
+    // rather than a separate collection — a founder's own "profile" is
+    // already their congoleseProfiles/candidateProfiles record.
+    match /startups/{startupId} {
+      allow read: if resource.data.status == 'approved'
+        || isAdmin()
+        || (isSignedIn() && resource.data.ownerUserId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.ownerUserId == request.auth.uid
+        && request.resource.data.ownerEmail == request.auth.token.email
+        && isNonEmptyString(request.resource.data.name)
+        && isNonEmptyString(request.resource.data.description)
+        && isValidStartupStage()
+        && request.resource.data.founders is list
+        && request.resource.data.founders.size() <= 10
+        && request.resource.data.status in ['draft', 'pending_approval']
+        && request.resource.data.featured == false
+        && request.resource.data.adminMessage == ''
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'ownerUserId', 'ownerEmail', 'name', 'tagline', 'description', 'industry',
+             'province', 'city', 'stage', 'founders', 'website', 'logoUrl',
+             'status', 'adminMessage', 'featured', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if isAdmin()
+        || (
+          isSignedIn() && resource.data.ownerUserId == request.auth.uid
+          && request.resource.data.ownerUserId == resource.data.ownerUserId
+          && request.resource.data.ownerEmail == resource.data.ownerEmail
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.featured == resource.data.featured
+          && isValidStartupStage()
+          && request.resource.data.founders is list
+          && request.resource.data.founders.size() <= 10
+          && (
+            (resource.data.status == 'draft' && request.resource.data.status in ['draft', 'pending_approval'])
+            || (resource.data.status == 'pending_approval' && request.resource.data.status == 'pending_approval')
+            || (resource.data.status == 'approved' && request.resource.data.status in ['approved', 'closed'])
+            || (resource.data.status == 'closed' && request.resource.data.status == 'closed')
+          )
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+               'name', 'tagline', 'description', 'industry', 'province', 'city', 'stage',
+               'founders', 'website', 'logoUrl', 'status', 'updatedAt'
+             ])
+        );
+
+      allow delete: if isAdmin()
+        || (isSignedIn() && resource.data.ownerUserId == request.auth.uid && resource.data.status == 'draft');
+    }
+
+    // startupPrograms (incubators/accelerators/mentorship programs) and
+    // startupOpportunities (grants/competitions) are both admin-managed
+    // reference data — no owner/approval workflow, same shape as
+    // emergencyResources.
+    match /startupPrograms/{programId} {
+      allow read: if resource.data.status == 'active' || isAdmin();
+
+      allow create: if isAdmin()
+        && isNonEmptyString(request.resource.data.name)
+        && request.resource.data.programType in ['incubator', 'accelerator', 'mentorship_program']
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'programType', 'name', 'description', 'organization', 'province',
+             'website', 'applicationUrl', 'status', 'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if isAdmin()
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.programType in ['incubator', 'accelerator', 'mentorship_program']
+        && request.resource.data.status in ['active', 'inactive']
+        && request.resource.data.keys().hasOnly([
+             'programType', 'name', 'description', 'organization', 'province',
+             'website', 'applicationUrl', 'status', 'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin();
+    }
+
+    match /startupOpportunities/{opportunityId} {
+      allow read: if resource.data.status == 'active' || isAdmin();
+
+      allow create: if isAdmin()
+        && isNonEmptyString(request.resource.data.name)
+        && request.resource.data.opportunityType in ['grant', 'competition']
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'opportunityType', 'name', 'description', 'organization', 'province',
+             'deadline', 'applicationUrl', 'status', 'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if isAdmin()
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.opportunityType in ['grant', 'competition']
+        && request.resource.data.status in ['active', 'inactive']
+        && request.resource.data.keys().hasOnly([
+             'opportunityType', 'name', 'description', 'organization', 'province',
+             'deadline', 'applicationUrl', 'status', 'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // mentors is a self-registered directory (doc ID == the mentor's own
+    // uid, same one-to-one pattern as patientProfiles) — no approval
+    // workflow, but admin can deactivate an abusive/fake entry.
+    match /mentors/{mentorId} {
+      allow read: if resource.data.status == 'active' || isAdmin() || (isSignedIn() && request.auth.uid == mentorId);
+
+      allow create: if isSignedIn() && request.auth.uid == mentorId
+        && isNonEmptyString(request.resource.data.name)
+        && isNonEmptyString(request.resource.data.expertise)
+        && isNonEmptyString(request.resource.data.contactMethod)
+        && request.resource.data.status == 'active'
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'name', 'expertise', 'bio', 'contactMethod', 'status', 'updatedAt'
+           ]);
+
+      allow update: if (isAdmin() || (isSignedIn() && request.auth.uid == mentorId))
+        && request.resource.data.status in ['active', 'inactive']
+        && request.resource.data.keys().hasOnly([
+             'name', 'expertise', 'bio', 'contactMethod', 'status', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin() || (isSignedIn() && request.auth.uid == mentorId);
+    }
   }
 }
