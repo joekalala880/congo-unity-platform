@@ -11,6 +11,7 @@ import {
   where,
 } from "firebase/firestore";
 import { db } from "../firebase";
+import { createNotification } from "./notificationService";
 
 const OPPORTUNITIES = "procurementOpportunities";
 const INTERESTS = "procurementInterests";
@@ -104,9 +105,18 @@ export async function listMyProcurementInterests(uid) {
     .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
 }
 
-export async function updateInterestStatus(interestId, status) {
-  await updateDoc(doc(db, INTERESTS, interestId), {
+export async function updateInterestStatus(staffUser, interest, status) {
+  await updateDoc(doc(db, INTERESTS, interest.id), {
     status,
     updatedAt: serverTimestamp(),
+  });
+
+  await createNotification({
+    to: interest.businessOwnerEmail,
+    from: staffUser.displayName || staffUser.email,
+    fromUserId: staffUser.uid,
+    type: "Procurement Interest Update",
+    message: `${interest.businessName}'s interest in a procurement opportunity is now ${status}.`,
+    relatedRoute: "/my-procurement-interests",
   });
 }

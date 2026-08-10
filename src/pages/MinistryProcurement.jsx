@@ -100,10 +100,10 @@ function MinistryProcurement() {
     }
   };
 
-  const markInterest = async (interestId, status) => {
+  const markInterest = async (interest, status) => {
     try {
-      await updateInterestStatus(interestId, status);
-      setInterests((prev) => prev.map((i) => (i.id === interestId ? { ...i, status } : i)));
+      await updateInterestStatus(user, interest, status);
+      setInterests((prev) => prev.map((i) => (i.id === interest.id ? { ...i, status } : i)));
     } catch (err) {
       console.error("Failed to update interest:", err);
       setError("Couldn't update this interest. Please try again.");
@@ -192,9 +192,9 @@ function MinistryProcurement() {
                           <span>{interest.businessName} — {PROCUREMENT_INTEREST_STATUS_LABELS[interest.status] || interest.status}</span>
                           {interest.status === "new" && (
                             <div className="admcrisis-row-actions">
-                              <button type="button" onClick={() => markInterest(interest.id, "reviewed")}>Reviewed</button>
-                              <button type="button" onClick={() => markInterest(interest.id, "shortlisted")}>Shortlist</button>
-                              <button type="button" onClick={() => markInterest(interest.id, "declined")}>Decline</button>
+                              <button type="button" onClick={() => markInterest(interest, "reviewed")}>Reviewed</button>
+                              <button type="button" onClick={() => markInterest(interest, "shortlisted")}>Shortlist</button>
+                              <button type="button" onClick={() => markInterest(interest, "declined")}>Decline</button>
                             </div>
                           )}
                         </div>
