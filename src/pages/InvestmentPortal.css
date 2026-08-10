@@ -1,0 +1,14 @@
+.investment-disclaimer {
+  border: 1px solid #4a3a1f;
+  background: #221a0d;
+  color: #e0c184;
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+  font-size: 0.9rem;
+}
+
+.investment-interest-row {
+  border-top: 1px solid #2a2a2a;
+  padding: 10px 0;
+}
