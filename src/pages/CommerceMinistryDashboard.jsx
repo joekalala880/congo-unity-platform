@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import useMinistryRole from "../hooks/useMinistryRole";
 import useUserRole from "../hooks/useUserRole";
 import { listRegistrations } from "../services/businessRegistryService";
 import { listApprovedBusinesses } from "../services/businessesService";
 import { listPublishedJobs } from "../services/jobsService";
+import { listAllLicenses } from "../services/businessLicensesService";
 import { BUSINESS_REGISTRY_STATUS_LABELS } from "../services/registryTypes";
 import "./AdminCrisis.css";
 
@@ -13,6 +15,7 @@ function CommerceMinistryDashboard() {
   const [registrations, setRegistrations] = useState([]);
   const [businesses, setBusinesses] = useState([]);
   const [jobs, setJobs] = useState([]);
+  const [licenses, setLicenses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -20,14 +23,16 @@ function CommerceMinistryDashboard() {
     setLoading(true);
     setError("");
     try {
-      const [registrationsData, businessesData, jobsData] = await Promise.all([
+      const [registrationsData, businessesData, jobsData, licensesData] = await Promise.all([
         listRegistrations(),
         listApprovedBusinesses(),
         listPublishedJobs(),
+        listAllLicenses(),
       ]);
       setRegistrations(registrationsData);
       setBusinesses(businessesData);
       setJobs(jobsData);
+      setLicenses(licensesData);
     } catch (err) {
       console.error("Failed to load Ministry of Commerce Dashboard:", err);
       setError("We couldn't load the dashboard right now. Please try again.");
@@ -94,9 +99,37 @@ function CommerceMinistryDashboard() {
         <>
           <div className="admcrisis-stats">
             <div className="admcrisis-stat"><span>{registrations.length}</span>Registered Businesses</div>
-            <div className="admcrisis-stat"><span>{registrationsByStatus.active || 0}</span>Active</div>
-            <div className="admcrisis-stat"><span>{businesses.length}</span>Approved Directory Listings</div>
+            <div className="admcrisis-stat"><span>{registrationsByStatus.pending || 0}</span>Pending Verification</div>
+            <div className="admcrisis-stat"><span>{licenses.filter((l) => l.status === "pending").length}</span>Pending Licenses</div>
             <div className="admcrisis-stat"><span>{jobs.length}</span>Published Jobs</div>
+          </div>
+
+          <div className="admcrisis-section">
+            <h2>Quick Actions</h2>
+            <p>
+              Registration verification itself is handled by National Registry business
+              officers (a separate role from Commerce ministry staff) — shown below for
+              oversight. License decisions are shared with Commerce staff.
+            </p>
+            <div className="admcrisis-row-actions">
+              <Link to="/admin/business-licenses"><button type="button">License Queue</button></Link>
+            </div>
+          </div>
+
+          <div className="admcrisis-section">
+            <h2>Pending Verification (Read-Only)</h2>
+            {registrations.filter((r) => r.status === "pending").length === 0 ? (
+              <p className="admcrisis-empty">No registrations pending verification.</p>
+            ) : (
+              <div className="admcrisis-list">
+                {registrations.filter((r) => r.status === "pending").map((r) => (
+                  <div className="admcrisis-row-inline" key={r.registrationNumber}>
+                    <span>{r.businessName}</span>
+                    <span>{r.registrationNumber}</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="admcrisis-section">
