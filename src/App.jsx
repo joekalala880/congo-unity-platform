@@ -158,6 +158,12 @@ import CandidateProfile from "./pages/CandidateProfile";
 import BusinessOwnerPortal from "./pages/BusinessOwnerPortal";
 import CommerceMinistryDashboard from "./pages/CommerceMinistryDashboard";
 import AdminBusinessLicenses from "./pages/AdminBusinessLicenses";
+import StartupHub from "./pages/StartupHub";
+import StartupDetails from "./pages/StartupDetails";
+import CreateStartup from "./pages/CreateStartup";
+import EditStartup from "./pages/EditStartup";
+import MyStartups from "./pages/MyStartups";
+import AdminStartupHub from "./pages/AdminStartupHub";
 import GlobalSearch from "./pages/GlobalSearch";
 import JobDetails from "./pages/JobDetails";
 import BusinessDetails from "./pages/BusinessDetails";
@@ -797,6 +803,12 @@ function App() {
             </ProtectedRoute>
           }
         />
+        <Route path="/startups" element={<StartupHub />} />
+        <Route path="/startups/create" element={<ProtectedRoute><CreateStartup /></ProtectedRoute>} />
+        <Route path="/startups/:id" element={<StartupDetails />} />
+        <Route path="/startups/:startupId/edit" element={<ProtectedRoute><EditStartup /></ProtectedRoute>} />
+        <Route path="/my-startups" element={<ProtectedRoute><MyStartups /></ProtectedRoute>} />
+        <Route path="/admin/startup-hub" element={<ProtectedAdmin><AdminStartupHub /></ProtectedAdmin>} />
         <Route path="/success-stories" element={<SuccessStories />} />
         <Route path="/volunteer" element={<Volunteer />} />
 
