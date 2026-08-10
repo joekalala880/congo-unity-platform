@@ -3154,5 +3154,106 @@ service cloud.firestore {
 
       allow delete: if isAdmin() || (isSignedIn() && request.auth.uid == mentorId);
     }
+
+    // ---------- Business/Economy Platform V6.0 Phase 6: Investment Portal ----------
+    // Discovery/networking only — NOT securities trading. An
+    // investmentOpportunities doc IS the "business/project profile" the
+    // spec calls for (no separate collection), following the exact same
+    // owner-drafts/admin-approves lifecycle as businesses/startups.
+    // investmentInterests is how a prospective investor requests more
+    // info — same deterministic-ID dedupe pattern as jobApplications
+    // (`opportunityId_investorUid`), so one investor can express interest
+    // in a given opportunity at most once.
+    match /investmentOpportunities/{opportunityId} {
+      allow read: if resource.data.status == 'approved'
+        || isAdmin()
+        || (isSignedIn() && resource.data.ownerUserId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.ownerUserId == request.auth.uid
+        && request.resource.data.ownerEmail == request.auth.token.email
+        && isNonEmptyString(request.resource.data.title)
+        && isNonEmptyString(request.resource.data.description)
+        && request.resource.data.fundingType in ['equity', 'loan', 'partnership', 'grant', 'other']
+        && request.resource.data.status in ['draft', 'pending_approval']
+        && request.resource.data.adminMessage == ''
+        && request.resource.data.featured == false
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'ownerUserId', 'ownerEmail', 'title', 'description', 'industry', 'province',
+             'fundingType', 'amountSought', 'useOfFunds', 'contactPreference',
+             'status', 'adminMessage', 'featured', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (
+          // Owner edits their own draft/rejected content, or submits for
+          // approval, or closes it — but can never self-approve or set
+          // featured (same split as businesses/startups).
+          isSignedIn() && resource.data.ownerUserId == request.auth.uid
+          && request.resource.data.ownerUserId == resource.data.ownerUserId
+          && request.resource.data.ownerEmail == resource.data.ownerEmail
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.featured == resource.data.featured
+          && request.resource.data.status in ['draft', 'pending_approval', 'closed']
+          && (resource.data.status != 'closed')
+          && isNonEmptyString(request.resource.data.title)
+          && isNonEmptyString(request.resource.data.description)
+          && request.resource.data.fundingType in ['equity', 'loan', 'partnership', 'grant', 'other']
+        )
+        || (
+          // Admin reviews: approve/reject/feature. Content stays untouched.
+          isAdmin()
+          && request.resource.data.ownerUserId == resource.data.ownerUserId
+          && request.resource.data.title == resource.data.title
+          && request.resource.data.description == resource.data.description
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.status in ['pending_approval', 'approved', 'rejected', 'closed']
+        )
+        && request.resource.data.keys().hasOnly([
+             'ownerUserId', 'ownerEmail', 'title', 'description', 'industry', 'province',
+             'fundingType', 'amountSought', 'useOfFunds', 'contactPreference',
+             'status', 'adminMessage', 'featured', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin() || (isSignedIn() && resource.data.ownerUserId == request.auth.uid);
+    }
+
+    match /investmentInterests/{interestId} {
+      allow read: if isAdmin()
+        || (isSignedIn() && resource.data.investorUserId == request.auth.uid)
+        || (isSignedIn() && resource.data.opportunityOwnerId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && interestId == request.resource.data.opportunityId + '_' + request.auth.uid
+        && request.resource.data.investorUserId == request.auth.uid
+        && request.resource.data.investorEmail == request.auth.token.email
+        && request.resource.data.opportunityOwnerId
+             == get(/databases/$(database)/documents/investmentOpportunities/$(request.resource.data.opportunityId)).data.ownerUserId
+        && request.resource.data.opportunityOwnerId != request.auth.uid
+        && get(/databases/$(database)/documents/investmentOpportunities/$(request.resource.data.opportunityId)).data.status == 'approved'
+        && isNonEmptyString(request.resource.data.message)
+        && request.resource.data.status == 'new'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'opportunityId', 'opportunityOwnerId', 'investorUserId', 'investorEmail',
+             'message', 'status', 'createdAt', 'updatedAt'
+           ]);
+
+      // Only the opportunity owner (or admin) triages an interest — the
+      // investor who sent it cannot edit or fake its status.
+      allow update: if (isAdmin() || (isSignedIn() && resource.data.opportunityOwnerId == request.auth.uid))
+        && request.resource.data.opportunityId == resource.data.opportunityId
+        && request.resource.data.opportunityOwnerId == resource.data.opportunityOwnerId
+        && request.resource.data.investorUserId == resource.data.investorUserId
+        && request.resource.data.investorEmail == resource.data.investorEmail
+        && request.resource.data.message == resource.data.message
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.status in ['new', 'contacted', 'declined']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if false;
+    }
   }
 }
