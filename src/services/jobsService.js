@@ -28,6 +28,7 @@ export async function createJob(user, fields) {
     salaryRange: fields.salaryRange || "",
     status: "pending_approval",
     rejectionReason: "",
+    applicationCount: 0,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
     closedAt: null,

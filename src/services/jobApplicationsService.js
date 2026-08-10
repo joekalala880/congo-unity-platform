@@ -3,6 +3,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  increment,
   query,
   serverTimestamp,
   setDoc,
@@ -46,6 +47,14 @@ export async function applyToJob(user, job, fields) {
     reviewedAt: null,
     reviewedBy: null,
     createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  // Denormalized aggregate for employment-activity analytics (Phase 14) —
+  // atomic increment() so concurrent applicants can never race each
+  // other into an undercount, unlike a read-then-write.
+  await updateDoc(doc(db, "jobs", job.id), {
+    applicationCount: increment(1),
     updatedAt: serverTimestamp(),
   });
 
