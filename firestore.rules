@@ -2739,10 +2739,21 @@ service cloud.firestore {
     // Deterministic doc ID ({courseId}_{uid}) dedupes registration the same
     // way businessReviews dedupes one-review-per-user — a student can't
     // double-register for the same course.
+    // Deterministic doc ID ({courseId}_{teacherUserId}) — same dedupe
+    // pattern as courseRegistrations. A single get() here (not a query)
+    // is what lets courseRegistrations' read rule cheaply check "is this
+    // caller the assigned teacher of this specific course" below.
+    function isAssignedTeacherOf(courseId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/teacherAssignments/$(courseId + '_' + request.auth.uid))
+        && get(/databases/$(database)/documents/teacherAssignments/$(courseId + '_' + request.auth.uid)).data.status == 'active';
+    }
+
     match /courseRegistrations/{registrationId} {
       allow read: if isAdmin()
         || isMinistryStaffOf('education')
-        || (isSignedIn() && resource.data.studentUserId == request.auth.uid);
+        || (isSignedIn() && resource.data.studentUserId == request.auth.uid)
+        || isAssignedTeacherOf(resource.data.courseId);
 
       allow create: if isSignedIn()
         && registrationId == request.resource.data.courseId + '_' + request.auth.uid
@@ -2775,6 +2786,76 @@ service cloud.firestore {
         );
 
       allow delete: if isAdmin();
+    }
+
+    // ---------- Education Platform V5.0 V1: Teacher Portal ----------
+    // A teacher is not a new congoleseProfiles role axis — it's purely
+    // data-driven (an active assignment doc), the same way isMinistryStaffOf
+    // scopes ministry staff to one ministry: a teacher is only ever "a
+    // teacher of course X", never a blanket role. Deterministic doc ID
+    // ({courseId}_{teacherUserId}) dedupes assignment the same way
+    // courseRegistrations dedupes registration.
+    match /teacherAssignments/{assignmentId} {
+      allow read: if isAdmin()
+        || isMinistryStaffOf('education')
+        || (isSignedIn() && resource.data.teacherUserId == request.auth.uid);
+
+      allow create: if (isMinistryStaffOf('education') || isAdmin())
+        && assignmentId == request.resource.data.courseId + '_' + request.resource.data.teacherUserId
+        && isNonEmptyString(request.resource.data.teacherUserId)
+        && isNonEmptyString(request.resource.data.teacherName)
+        && isNonEmptyString(request.resource.data.courseId)
+        && isNonEmptyString(request.resource.data.courseName)
+        && isNonEmptyString(request.resource.data.schoolName)
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'teacherUserId', 'teacherName', 'courseId', 'courseName', 'schoolId', 'schoolName',
+             'status', 'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (isMinistryStaffOf('education') || isAdmin())
+        && request.resource.data.teacherUserId == resource.data.teacherUserId
+        && request.resource.data.courseId == resource.data.courseId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.status in ['active', 'inactive']
+        && request.resource.data.keys().hasOnly([
+             'teacherUserId', 'teacherName', 'courseId', 'courseName', 'schoolId', 'schoolName',
+             'status', 'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isMinistryAdminOf('education') || isAdmin();
+    }
+
+    // Purely informational (class announcements), so publicly readable like
+    // an active course's own description — the access-control that matters
+    // is WHO can post, not who can read.
+    match /courseAnnouncements/{announcementId} {
+      allow read: if true;
+
+      allow create: if isAssignedTeacherOf(request.resource.data.courseId)
+        && request.resource.data.teacherUserId == request.auth.uid
+        && isNonEmptyString(request.resource.data.courseName)
+        && isNonEmptyString(request.resource.data.title)
+        && isNonEmptyString(request.resource.data.message)
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'teacherUserId', 'teacherName', 'courseId', 'courseName', 'title', 'message', 'createdAt'
+           ]);
+
+      allow update: if isMinistryStaffOf('education') || isAdmin()
+        || (isSignedIn() && resource.data.teacherUserId == request.auth.uid
+            && request.resource.data.teacherUserId == resource.data.teacherUserId
+            && request.resource.data.courseId == resource.data.courseId
+            && request.resource.data.createdAt == resource.data.createdAt
+            && request.resource.data.keys().hasOnly([
+                 'teacherUserId', 'teacherName', 'courseId', 'courseName', 'title', 'message', 'createdAt'
+               ]));
+
+      allow delete: if isMinistryStaffOf('education') || isAdmin()
+        || (isSignedIn() && resource.data.teacherUserId == request.auth.uid);
     }
   }
 }
