@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
-import { auth } from "../firebase";
+import { collection, getDocs } from "firebase/firestore";
+import { auth, db } from "../firebase";
 import { listMyRegistrations } from "../services/businessRegistryService";
 import { listMyBusinesses } from "../services/businessesService";
 import { listMyPostedJobs } from "../services/jobsService";
+import { listLicensesForRegistration, requestLicense } from "../services/businessLicensesService";
+import { addStaffMember, listStaffForRegistration, setStaffStatus } from "../services/businessStaffService";
 import { BUSINESS_REGISTRY_STATUS_LABELS } from "../services/registryTypes";
 import { businessStatusBadgeSuffix, BUSINESS_STATUS_LABELS } from "../services/businessTypes";
+import { LICENSE_STATUS_LABELS, LICENSE_TYPE_SUGGESTIONS, licenseStatusBadgeSuffix } from "../services/businessLicenseTypes";
 import "./CrisisForms.css";
 import "./AdminCrisis.css";
 
@@ -23,6 +27,16 @@ function BusinessOwnerPortal() {
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const [expandedRegNumber, setExpandedRegNumber] = useState(null);
+  const [licenses, setLicenses] = useState([]);
+  const [staff, setStaff] = useState([]);
+  const [licenseType, setLicenseType] = useState(LICENSE_TYPE_SUGGESTIONS[0]);
+  const [issuingAuthority, setIssuingAuthority] = useState("");
+  const [isRequestingLicense, setIsRequestingLicense] = useState(false);
+  const [staffSearch, setStaffSearch] = useState("");
+  const [staffMatches, setStaffMatches] = useState([]);
+  const [searchingStaff, setSearchingStaff] = useState(false);
 
   const loadAll = useCallback(async (uid) => {
     setLoading(true);
@@ -54,6 +68,95 @@ function BusinessOwnerPortal() {
   }, [loadAll]);
 
   const listingById = (id) => listings.find((l) => l.id === id);
+
+  const openRegistration = async (registration) => {
+    if (expandedRegNumber === registration.registrationNumber) {
+      setExpandedRegNumber(null);
+      return;
+    }
+    setExpandedRegNumber(registration.registrationNumber);
+    setStaffSearch("");
+    setStaffMatches([]);
+    try {
+      const [licensesData, staffData] = await Promise.all([
+        listLicensesForRegistration(registration.registrationNumber),
+        listStaffForRegistration(registration.registrationNumber),
+      ]);
+      setLicenses(licensesData);
+      setStaff(staffData);
+    } catch (err) {
+      console.error("Failed to load registration details:", err);
+      setError("Couldn't load licenses/staff for this business.");
+    }
+  };
+
+  const submitLicenseRequest = async (registration, e) => {
+    e.preventDefault();
+    setIsRequestingLicense(true);
+    try {
+      await requestLicense(user, registration, { licenseType, issuingAuthority: issuingAuthority.trim() });
+      setIssuingAuthority("");
+      const licensesData = await listLicensesForRegistration(registration.registrationNumber);
+      setLicenses(licensesData);
+    } catch (err) {
+      console.error("Failed to request license:", err);
+      setError("Couldn't submit this license request. Please try again.");
+    } finally {
+      setIsRequestingLicense(false);
+    }
+  };
+
+  const searchStaffCandidates = async (e) => {
+    e.preventDefault();
+    if (!staffSearch.trim()) return;
+    setSearchingStaff(true);
+    setStaffMatches([]);
+    try {
+      const snap = await getDocs(collection(db, "congoleseProfiles"));
+      const needle = staffSearch.trim().toLowerCase();
+      const found = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .filter((p) =>
+          [p.email, p.firstName, p.lastName, p.citizenId]
+            .filter(Boolean)
+            .some((v) => v.toLowerCase().includes(needle))
+        )
+        .slice(0, 10);
+      setStaffMatches(found);
+      if (found.length === 0) setError("No citizen matches that search.");
+    } catch (err) {
+      console.error("Failed to search citizens:", err);
+      setError("Search failed. Please try again.");
+    } finally {
+      setSearchingStaff(false);
+    }
+  };
+
+  const assignStaff = async (registration, profile) => {
+    try {
+      const staffName = profile.preferredName || [profile.firstName, profile.lastName].filter(Boolean).join(" ") || profile.email;
+      await addStaffMember(user, registration, { staffUserId: profile.id, staffName, role: "recruiter" });
+      setStaffMatches([]);
+      setStaffSearch("");
+      const staffData = await listStaffForRegistration(registration.registrationNumber);
+      setStaff(staffData);
+    } catch (err) {
+      console.error("Failed to add staff member:", err);
+      setError("Couldn't add this staff member. Please try again.");
+    }
+  };
+
+  const toggleStaffStatus = async (registration, member) => {
+    try {
+      const newStatus = member.status === "active" ? "inactive" : "active";
+      await setStaffStatus(registration.registrationNumber, member.staffUserId, newStatus);
+      const staffData = await listStaffForRegistration(registration.registrationNumber);
+      setStaff(staffData);
+    } catch (err) {
+      console.error("Failed to update staff member:", err);
+      setError("Couldn't update this staff member. Please try again.");
+    }
+  };
 
   if (!user) {
     return (
@@ -105,11 +208,74 @@ function BusinessOwnerPortal() {
                         </span>
                       </div>
                       {reg.statusReason && <p className="crisisform-mylist-message">{reg.statusReason}</p>}
-                      {reg.licenses?.length > 0 && <p>{reg.licenses.length} license(s) on file</p>}
                       <div className="admcrisis-row-actions">
                         <Link to={`/verify/business/${reg.registrationNumber}`}><button type="button">View Public Verification</button></Link>
                         {listing && <Link to={`/businesses/${listing.id}/edit`}><button type="button">Edit Listing</button></Link>}
+                        <button type="button" onClick={() => openRegistration(reg)}>
+                          {expandedRegNumber === reg.registrationNumber ? "Hide Licenses & Staff" : "Manage Licenses & Staff"}
+                        </button>
                       </div>
+
+                      {expandedRegNumber === reg.registrationNumber && (
+                        <div>
+                          <h3>Licenses &amp; Permits</h3>
+                          {licenses.length === 0 ? (
+                            <p className="admcrisis-empty">No licenses requested yet.</p>
+                          ) : (
+                            licenses.map((license) => (
+                              <div className="admcrisis-row-inline" key={license.licenseNumber}>
+                                <span>{license.licenseType} ({license.licenseNumber})</span>
+                                <span className={`crisis-status-badge crisis-status-${licenseStatusBadgeSuffix(license.status)}`}>
+                                  {LICENSE_STATUS_LABELS[license.status] || license.status}
+                                </span>
+                              </div>
+                            ))
+                          )}
+                          <form className="admcrisis-row-actions" onSubmit={(e) => submitLicenseRequest(reg, e)}>
+                            <select value={licenseType} onChange={(e) => setLicenseType(e.target.value)}>
+                              {LICENSE_TYPE_SUGGESTIONS.map((t) => <option key={t} value={t}>{t}</option>)}
+                            </select>
+                            <input
+                              type="text"
+                              placeholder="Issuing authority (optional)"
+                              value={issuingAuthority}
+                              onChange={(e) => setIssuingAuthority(e.target.value)}
+                            />
+                            <button type="submit" disabled={isRequestingLicense}>
+                              {isRequestingLicense ? "Requesting…" : "Request License"}
+                            </button>
+                          </form>
+
+                          <h3>Business Staff</h3>
+                          {staff.length === 0 ? (
+                            <p className="admcrisis-empty">No staff added yet.</p>
+                          ) : (
+                            staff.map((member) => (
+                              <div className="admcrisis-row-inline" key={member.id}>
+                                <span>{member.staffName} — {member.role} ({member.status === "active" ? "Active" : "Inactive"})</span>
+                                <button type="button" onClick={() => toggleStaffStatus(reg, member)}>
+                                  {member.status === "active" ? "Remove" : "Reactivate"}
+                                </button>
+                              </div>
+                            ))
+                          )}
+                          <form className="admcrisis-row-actions" onSubmit={searchStaffCandidates}>
+                            <input
+                              type="text"
+                              placeholder="Search by name, email, or citizen ID…"
+                              value={staffSearch}
+                              onChange={(e) => setStaffSearch(e.target.value)}
+                            />
+                            <button type="submit" disabled={searchingStaff}>{searchingStaff ? "Searching…" : "Search"}</button>
+                          </form>
+                          {staffMatches.map((profile) => (
+                            <div className="admcrisis-row-inline" key={profile.id}>
+                              <span>{[profile.firstName, profile.lastName].filter(Boolean).join(" ") || profile.email}</span>
+                              <button type="button" onClick={() => assignStaff(reg, profile)}>Add as Staff</button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
