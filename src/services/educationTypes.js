@@ -18,3 +18,10 @@ export const GRADE_LEVELS = [
   "Secondary 1", "Secondary 2", "Secondary 3", "Secondary 4", "Secondary 5", "Secondary 6",
   "University / Higher Education", "Other",
 ];
+
+// ---------- Course Registration (V2) ----------
+
+export const COURSE_REGISTRATION_STATUS_LABELS = {
+  registered: "Registered",
+  dropped: "Dropped",
+};
