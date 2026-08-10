@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
-import { deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 
 /**
  * Firebase Emulator tests for Business/Economy Platform V6.0 V1:
@@ -35,6 +35,12 @@ const REGISTRY_OFFICER_EMAIL = "registryofficer@example.com";
 
 const SUPER_ADMIN_UID = "biz-super-admin-1";
 const SUPER_ADMIN_EMAIL = "superadmin@example.com";
+
+const OWNER2_UID = "biz-owner-2";
+const OWNER2_EMAIL = "owner2@example.com";
+
+const STAFF_MEMBER_UID = "biz-staff-member-1";
+const STAFF_MEMBER_EMAIL = "staffmember@example.com";
 
 beforeAll(async () => {
   testEnv = await initializeTestEnvironment({
@@ -80,6 +86,12 @@ beforeEach(async () => {
     await setDoc(doc(db, "congoleseProfiles", SUPER_ADMIN_UID), {
       userId: SUPER_ADMIN_UID, email: SUPER_ADMIN_EMAIL, role: "admin", status: "verified",
     });
+    await setDoc(doc(db, "congoleseProfiles", OWNER2_UID), {
+      userId: OWNER2_UID, email: OWNER2_EMAIL, role: "citizen", status: "verified",
+    });
+    await setDoc(doc(db, "congoleseProfiles", STAFF_MEMBER_UID), {
+      userId: STAFF_MEMBER_UID, email: STAFF_MEMBER_EMAIL, firstName: "Staff", lastName: "Member", role: "citizen", status: "verified",
+    });
   });
 });
 
@@ -90,6 +102,8 @@ function commerceStaffDb() { return testEnv.authenticatedContext(COMMERCE_STAFF_
 function otherMinistryStaffDb() { return testEnv.authenticatedContext(OTHER_MINISTRY_STAFF_UID, { email: OTHER_MINISTRY_STAFF_EMAIL }).firestore(); }
 function registryOfficerDb() { return testEnv.authenticatedContext(REGISTRY_OFFICER_UID, { email: REGISTRY_OFFICER_EMAIL }).firestore(); }
 function superAdminDb() { return testEnv.authenticatedContext(SUPER_ADMIN_UID, { email: SUPER_ADMIN_EMAIL }).firestore(); }
+function owner2Db() { return testEnv.authenticatedContext(OWNER2_UID, { email: OWNER2_EMAIL }).firestore(); }
+function staffMemberDb() { return testEnv.authenticatedContext(STAFF_MEMBER_UID, { email: STAFF_MEMBER_EMAIL }).firestore(); }
 function anonDb() { return testEnv.unauthenticatedContext().firestore(); }
 
 // ---------- candidateProfiles ----------
@@ -176,5 +190,197 @@ describe("businessRegistry — read widened for Ministry of Commerce, writes unt
         status: "suspended", statusReason: "unauthorized attempt", updatedAt: serverTimestamp(),
       })
     );
+  });
+});
+
+// ---------- businessLicenses (V6.0 Phase 4) ----------
+
+describe("businessLicenses — owner requests, staff (Registry or Commerce) decide", () => {
+  const REGISTRATION_NUMBER = "BRN-2026-000002";
+  const LICENSE_NUMBER = "BL-2026-000001";
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "businessRegistry", REGISTRATION_NUMBER), {
+        registrationNumber: REGISTRATION_NUMBER, directoryListingId: "listing-2", ownerUserId: OWNER_UID,
+        businessName: "Test Business 2", status: "active", statusReason: "", licenses: [],
+        createdAt: serverTimestamp(), createdBy: REGISTRY_OFFICER_UID, updatedAt: serverTimestamp(),
+      });
+    });
+  });
+
+  function licensePayload(overrides = {}) {
+    return {
+      licenseNumber: LICENSE_NUMBER, registrationNumber: REGISTRATION_NUMBER, businessName: "Test Business 2",
+      ownerUserId: OWNER_UID, licenseType: "Operating License", issuingAuthority: "", renewalOf: "",
+      status: "pending", statusReason: "", issueDate: "", expirationDate: "",
+      createdAt: serverTimestamp(), createdBy: OWNER_UID, updatedAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+
+  it("the business owner can request a license for their own registration", async () => {
+    await assertSucceeds(setDoc(doc(ownerDb(), "businessLicenses", LICENSE_NUMBER), licensePayload()));
+  });
+
+  it("a stranger cannot request a license against someone else's registration", async () => {
+    await assertFails(
+      setDoc(doc(strangerDb(), "businessLicenses", LICENSE_NUMBER), licensePayload({ ownerUserId: STRANGER_UID, createdBy: STRANGER_UID }))
+    );
+  });
+
+  it("the owner cannot self-approve their own license request", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "businessLicenses", LICENSE_NUMBER), licensePayload());
+    });
+    await assertFails(
+      updateDoc(doc(ownerDb(), "businessLicenses", LICENSE_NUMBER), {
+        status: "active", issueDate: "2026-01-01", expirationDate: "2027-01-01", updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  it("a Registry business officer can issue the license", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "businessLicenses", LICENSE_NUMBER), licensePayload());
+    });
+    await assertSucceeds(
+      updateDoc(doc(registryOfficerDb(), "businessLicenses", LICENSE_NUMBER), {
+        status: "active", issueDate: "2026-01-01", expirationDate: "2027-01-01", updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  it("Commerce ministry staff can also issue the license", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "businessLicenses", LICENSE_NUMBER), licensePayload());
+    });
+    await assertSucceeds(
+      updateDoc(doc(commerceStaffDb(), "businessLicenses", LICENSE_NUMBER), {
+        status: "active", issueDate: "2026-01-01", expirationDate: "2027-01-01", updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  it("suspending a license requires a non-empty statusReason", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "businessLicenses", LICENSE_NUMBER), licensePayload({ status: "active", issueDate: "2026-01-01", expirationDate: "2027-01-01" }));
+    });
+    await assertFails(
+      updateDoc(doc(commerceStaffDb(), "businessLicenses", LICENSE_NUMBER), { status: "suspended", updatedAt: serverTimestamp() })
+    );
+    await assertSucceeds(
+      updateDoc(doc(commerceStaffDb(), "businessLicenses", LICENSE_NUMBER), { status: "suspended", statusReason: "Non-compliance", updatedAt: serverTimestamp() })
+    );
+  });
+
+  it("a different ministry's staff cannot decide on a license", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "businessLicenses", LICENSE_NUMBER), licensePayload());
+    });
+    await assertFails(
+      updateDoc(doc(otherMinistryStaffDb(), "businessLicenses", LICENSE_NUMBER), {
+        status: "active", issueDate: "2026-01-01", expirationDate: "2027-01-01", updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  it("only a Super Admin can delete a license record", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "businessLicenses", LICENSE_NUMBER), licensePayload());
+    });
+    await assertFails(deleteDoc(doc(commerceStaffDb(), "businessLicenses", LICENSE_NUMBER)));
+    await assertSucceeds(deleteDoc(doc(superAdminDb(), "businessLicenses", LICENSE_NUMBER)));
+  });
+});
+
+// ---------- businessStaff (V6.0 Phase 1) ----------
+
+describe("businessStaff — owner-managed team roster, no delegated permissions yet", () => {
+  const REGISTRATION_NUMBER = "BRN-2026-000003";
+  const STAFF_ENTRY_ID = `${REGISTRATION_NUMBER}_${STAFF_MEMBER_UID}`;
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "businessRegistry", REGISTRATION_NUMBER), {
+        registrationNumber: REGISTRATION_NUMBER, directoryListingId: "listing-3", ownerUserId: OWNER_UID,
+        businessName: "Test Business 3", status: "active", statusReason: "", licenses: [],
+        createdAt: serverTimestamp(), createdBy: REGISTRY_OFFICER_UID, updatedAt: serverTimestamp(),
+      });
+    });
+  });
+
+  function staffPayload(overrides = {}) {
+    return {
+      registrationNumber: REGISTRATION_NUMBER, ownerUserId: OWNER_UID, staffUserId: STAFF_MEMBER_UID,
+      staffName: "Staff Member", role: "recruiter", status: "active",
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+
+  it("the business owner can add a staff member", async () => {
+    await assertSucceeds(setDoc(doc(ownerDb(), "businessStaff", STAFF_ENTRY_ID), staffPayload()));
+  });
+
+  it("a different business owner cannot add staff to a registration they don't own", async () => {
+    await assertFails(
+      setDoc(doc(owner2Db(), "businessStaff", STAFF_ENTRY_ID), staffPayload({ ownerUserId: OWNER2_UID }))
+    );
+  });
+
+  it("the staff member can read their own entry; a stranger cannot", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "businessStaff", STAFF_ENTRY_ID), staffPayload());
+    });
+    await assertSucceeds(getDoc(doc(staffMemberDb(), "businessStaff", STAFF_ENTRY_ID)));
+    await assertFails(getDoc(doc(strangerDb(), "businessStaff", STAFF_ENTRY_ID)));
+  });
+
+  it("only the owner can deactivate a staff entry — the staff member cannot self-modify", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "businessStaff", STAFF_ENTRY_ID), staffPayload());
+    });
+    await assertFails(updateDoc(doc(staffMemberDb(), "businessStaff", STAFF_ENTRY_ID), { status: "inactive", updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(ownerDb(), "businessStaff", STAFF_ENTRY_ID), { status: "inactive", updatedAt: serverTimestamp() }));
+  });
+});
+
+// ---------- businessAuditLogs — append-only ----------
+
+describe("businessAuditLogs — append-only, Registry/Commerce staff scoped", () => {
+  function logPayload(overrides = {}) {
+    return {
+      action: "license_issued", targetType: "businessLicense", targetId: "BL-2026-000001",
+      adminId: COMMERCE_STAFF_UID, adminEmail: COMMERCE_STAFF_EMAIL, details: "test",
+      createdAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+
+  it("Commerce staff and Registry officers can write an audit log entry; a stranger cannot", async () => {
+    await assertSucceeds(addDoc(collection(commerceStaffDb(), "businessAuditLogs"), logPayload()));
+    await assertSucceeds(addDoc(collection(registryOfficerDb(), "businessAuditLogs"), logPayload({ adminId: REGISTRY_OFFICER_UID, adminEmail: REGISTRY_OFFICER_EMAIL })));
+    await assertFails(addDoc(collection(strangerDb(), "businessAuditLogs"), logPayload({ adminId: STRANGER_UID })));
+  });
+
+  it("a business owner cannot read audit logs", async () => {
+    let logId;
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const ref = await addDoc(collection(context.firestore(), "businessAuditLogs"), logPayload());
+      logId = ref.id;
+    });
+    await assertFails(getDoc(doc(ownerDb(), "businessAuditLogs", logId)));
+    await assertSucceeds(getDoc(doc(commerceStaffDb(), "businessAuditLogs", logId)));
+  });
+
+  it("an audit log entry can never be updated or deleted, even by a Super Admin", async () => {
+    let logId;
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const ref = await addDoc(collection(context.firestore(), "businessAuditLogs"), logPayload());
+      logId = ref.id;
+    });
+    await assertFails(updateDoc(doc(superAdminDb(), "businessAuditLogs", logId), { details: "tampered" }));
+    await assertFails(deleteDoc(doc(superAdminDb(), "businessAuditLogs", logId)));
   });
 });
