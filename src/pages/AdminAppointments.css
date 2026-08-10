@@ -1,0 +1,121 @@
+/* Scoped styles for /admin/appointments. Prefixed "admapt-" so nothing
+   here collides with rules elsewhere. Reuses admapp-/admdet- classes from
+   AdminServiceApplications.css and AdminServiceApplicationDetail.css for
+   the shared page/card/list/badge language. */
+
+.admapt-form-card {
+  margin-bottom: 32px;
+}
+
+.admapt-row-btn {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  border: none;
+}
+
+.admapt-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 12px;
+}
+
+.admapt-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: #9a9a9a;
+}
+
+.admapt-field input,
+.admapt-field select,
+.admapt-field textarea {
+  background: #1b1b1b;
+  border: 1px solid #333;
+  color: white;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 14px;
+  font-family: inherit;
+}
+
+.admapt-form-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.admapt-btn-primary {
+  background: #d9a441;
+  color: #0d0d0d;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 20px;
+  font-size: 14px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.admapt-btn-secondary {
+  background: transparent;
+  border: 1px solid #444;
+  color: #cfcfcf;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.admapt-btn-secondary:hover {
+  border-color: #d9a441;
+  color: #d9a441;
+}
+
+.admapt-btn-danger {
+  background: transparent;
+  border: 1px solid rgba(224, 123, 115, 0.5);
+  color: #e07b73;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.admapt-btn-danger:hover {
+  border-color: #e07b73;
+  background: rgba(224, 123, 115, 0.1);
+}
+
+.admapt-section-title {
+  color: #d9a441;
+  font-size: 18px;
+  margin: 0 0 14px;
+}
+
+.admapt-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.admapt-link {
+  color: #6ea8e8;
+  font-size: 13px;
+  text-decoration: none;
+  align-self: center;
+  margin-right: 4px;
+}
+
+.admapt-link:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 700px) {
+  .admapt-row-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
