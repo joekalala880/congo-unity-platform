@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../firebase";
 import { getMyStudentProfile, saveMyStudentProfile } from "../services/studentProfileService";
@@ -100,6 +101,10 @@ function StudentPortal() {
       <div className="register-header">
         <h1>My Student Profile</h1>
         <p>Only you (and platform administrators, for support purposes) can see this information.</p>
+      </div>
+
+      <div className="crisisform-mylist-actions">
+        <Link to="/education/courses"><button type="button">Register for Courses</button></Link>
       </div>
 
       {error && <p className="register-form__error" role="alert">{error}</p>}
