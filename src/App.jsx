@@ -14,9 +14,41 @@ import IdentityDashboard from "./pages/IdentityDashboard";
 import GovernmentServices from "./pages/GovernmentServices";
 import BirthCertificateApplication from "./pages/BirthCertificateApplication";
 import PassportApplication from "./pages/PassportApplication";
+import DriverLicenseApplication from "./pages/DriverLicenseApplication";
 import GovernmentApplications from "./pages/GovernmentApplications";
 import GovernmentApplicationDetail from "./pages/GovernmentApplicationDetail";
+import VerifyDriverLicense from "./pages/VerifyDriverLicense";
 import AdminServiceApplications from "./pages/AdminServiceApplications";
+import AdminDriverLicenses from "./pages/AdminDriverLicenses";
+import AdminGovernmentServicesOverview from "./pages/AdminGovernmentServicesOverview";
+import AdminDocumentLookup from "./pages/AdminDocumentLookup";
+import AdminAppointments from "./pages/AdminAppointments";
+import AdminAnnouncements from "./pages/AdminAnnouncements";
+import GovernmentAnnouncements from "./pages/GovernmentAnnouncements";
+import EmbassyDashboard from "./pages/EmbassyDashboard";
+import MinistryDashboard from "./pages/MinistryDashboard";
+import AdminMinistries from "./pages/AdminMinistries";
+import ProtectedMinistryStaff from "./components/ProtectedMinistryStaff";
+import RegistryCitizens from "./pages/RegistryCitizens";
+import RegistryCitizenDetail from "./pages/RegistryCitizenDetail";
+import RegistryBusinesses from "./pages/RegistryBusinesses";
+import RegistryBusinessDetail from "./pages/RegistryBusinessDetail";
+import RegistryVehicles from "./pages/RegistryVehicles";
+import RegistryVehicleDetail from "./pages/RegistryVehicleDetail";
+import RegistryProperties from "./pages/RegistryProperties";
+import RegistryPropertyDetail from "./pages/RegistryPropertyDetail";
+import RegistrySearch from "./pages/RegistrySearch";
+import RegistryAdminDashboard from "./pages/RegistryAdminDashboard";
+import MyRegistryRecords from "./pages/MyRegistryRecords";
+import VerifyBusinessRegistration from "./pages/VerifyBusinessRegistration";
+import VerifyVehicleRegistration from "./pages/VerifyVehicleRegistration";
+import ProtectedRegistryStaff from "./components/ProtectedRegistryStaff";
+import ProtectedAnyRegistryStaff from "./components/ProtectedAnyRegistryStaff";
+import ProtectedRegistryAdmin from "./components/ProtectedRegistryAdmin";
+import GovernmentServicesDashboard from "./pages/GovernmentServicesDashboard";
+import DocumentWallet from "./pages/DocumentWallet";
+import Appointments from "./pages/Appointments";
+import AdminDriverLicenseDetail from "./pages/AdminDriverLicenseDetail";
 import AdminServiceApplicationDetail from "./pages/AdminServiceApplicationDetail";
 import AdminAccountDeletions from "./pages/AdminAccountDeletions";
 import VerifyCitizenId from "./pages/VerifyCitizenId";
@@ -34,6 +66,7 @@ import AccountSuspended from "./pages/AccountSuspended";
 import AdminUserManagement from "./pages/AdminUserManagement";
 import AdminVerificationQueue from "./pages/AdminVerificationQueue";
 import ProtectedAdmin from "./components/ProtectedAdmin";
+import ProtectedGovStaff from "./components/ProtectedGovStaff";
 import ProtectedRoute from "./components/ProtectedRoute";
 import Navbar from "./components/Navbar";
 
@@ -103,6 +136,22 @@ import ReportMissingPerson from "./pages/ReportMissingPerson";
 import MissingPersonDetails from "./pages/MissingPersonDetails";
 import EmergencyResources from "./pages/EmergencyResources";
 import AdminCrisis from "./pages/AdminCrisis";
+import Health from "./pages/Health";
+import HealthFacilities from "./pages/HealthFacilities";
+import HealthFacilityDetails from "./pages/HealthFacilityDetails";
+import HealthProfessionals from "./pages/HealthProfessionals";
+import PatientPortal from "./pages/PatientPortal";
+import AdminHealthFacilities from "./pages/AdminHealthFacilities";
+import AdminHealthProfessionals from "./pages/AdminHealthProfessionals";
+import Education from "./pages/Education";
+import Schools from "./pages/Schools";
+import SchoolDetails from "./pages/SchoolDetails";
+import StudentPortal from "./pages/StudentPortal";
+import AdminSchools from "./pages/AdminSchools";
+import MedicalAppointments from "./pages/MedicalAppointments";
+import AdminMedicalAppointments from "./pages/AdminMedicalAppointments";
+import CourseRegistration from "./pages/CourseRegistration";
+import AdminCourses from "./pages/AdminCourses";
 import GlobalSearch from "./pages/GlobalSearch";
 import JobDetails from "./pages/JobDetails";
 import BusinessDetails from "./pages/BusinessDetails";
@@ -407,7 +456,32 @@ function App() {
           }
         />
         <Route path="/verify/:citizenId" element={<VerifyCitizenId />} />
+        <Route path="/verify/license/:licenseNumber" element={<VerifyDriverLicense />} />
 
+        <Route
+          path="/government/dashboard"
+          element={
+            <ProtectedRoute>
+              <GovernmentServicesDashboard />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/government/wallet"
+          element={
+            <ProtectedRoute>
+              <DocumentWallet />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/appointments"
+          element={
+            <ProtectedRoute>
+              <Appointments />
+            </ProtectedRoute>
+          }
+        />
         <Route path="/government/services" element={<GovernmentServices />} />
         <Route
           path="/government/services/birth-certificate"
@@ -422,6 +496,14 @@ function App() {
           element={
             <ProtectedRoute>
               <PassportApplication />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/government/services/driver-license"
+          element={
+            <ProtectedRoute>
+              <DriverLicenseApplication />
             </ProtectedRoute>
           }
         />
@@ -582,6 +664,85 @@ function App() {
             </ProtectedAdmin>
           }
         />
+        <Route path="/health" element={<Health />} />
+        <Route path="/health/facilities" element={<HealthFacilities />} />
+        <Route path="/health/facilities/:id" element={<HealthFacilityDetails />} />
+        <Route path="/health/professionals" element={<HealthProfessionals />} />
+        <Route
+          path="/patient-portal"
+          element={
+            <ProtectedRoute>
+              <PatientPortal />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/health/facilities"
+          element={
+            <ProtectedMinistryStaff>
+              <AdminHealthFacilities />
+            </ProtectedMinistryStaff>
+          }
+        />
+        <Route
+          path="/admin/health/professionals"
+          element={
+            <ProtectedMinistryStaff>
+              <AdminHealthProfessionals />
+            </ProtectedMinistryStaff>
+          }
+        />
+        <Route path="/education" element={<Education />} />
+        <Route path="/education/schools" element={<Schools />} />
+        <Route path="/education/schools/:id" element={<SchoolDetails />} />
+        <Route
+          path="/student-portal"
+          element={
+            <ProtectedRoute>
+              <StudentPortal />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/education/schools"
+          element={
+            <ProtectedMinistryStaff>
+              <AdminSchools />
+            </ProtectedMinistryStaff>
+          }
+        />
+        <Route
+          path="/health/appointments"
+          element={
+            <ProtectedRoute>
+              <MedicalAppointments />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/health/appointments"
+          element={
+            <ProtectedMinistryStaff>
+              <AdminMedicalAppointments />
+            </ProtectedMinistryStaff>
+          }
+        />
+        <Route
+          path="/education/courses"
+          element={
+            <ProtectedRoute>
+              <CourseRegistration />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/education/courses"
+          element={
+            <ProtectedMinistryStaff>
+              <AdminCourses />
+            </ProtectedMinistryStaff>
+          }
+        />
         <Route path="/success-stories" element={<SuccessStories />} />
         <Route path="/volunteer" element={<Volunteer />} />
 
@@ -694,22 +855,194 @@ function App() {
           }
         />
 
+        {/* Widened from ProtectedAdmin to ProtectedGovStaff for the Embassy
+            & Government Portal — embassy officers/supervisors now share
+            these six pages with full admin. The pages themselves (and the
+            firestore.rules gates behind them) still hide/deny the specific
+            actions that remain supervisor+/admin-only (final
+            approve/reject, license issuance, suspend/revoke). */}
+        <Route
+          path="/admin/government-services"
+          element={
+            <ProtectedGovStaff>
+              <AdminGovernmentServicesOverview />
+            </ProtectedGovStaff>
+          }
+        />
+        <Route
+          path="/admin/document-lookup"
+          element={
+            <ProtectedGovStaff>
+              <AdminDocumentLookup />
+            </ProtectedGovStaff>
+          }
+        />
         <Route
           path="/admin/service-applications"
           element={
-            <ProtectedAdmin>
+            <ProtectedGovStaff>
               <AdminServiceApplications />
-            </ProtectedAdmin>
+            </ProtectedGovStaff>
           }
         />
         <Route
           path="/admin/service-applications/:applicationId"
           element={
-            <ProtectedAdmin>
+            <ProtectedGovStaff>
               <AdminServiceApplicationDetail />
+            </ProtectedGovStaff>
+          }
+        />
+        <Route
+          path="/admin/driver-licenses"
+          element={
+            <ProtectedGovStaff>
+              <AdminDriverLicenses />
+            </ProtectedGovStaff>
+          }
+        />
+        <Route
+          path="/admin/driver-licenses/:licenseNumber"
+          element={
+            <ProtectedGovStaff>
+              <AdminDriverLicenseDetail />
+            </ProtectedGovStaff>
+          }
+        />
+        <Route
+          path="/admin/appointments"
+          element={
+            <ProtectedGovStaff>
+              <AdminAppointments />
+            </ProtectedGovStaff>
+          }
+        />
+        <Route
+          path="/admin/announcements"
+          element={
+            <ProtectedGovStaff>
+              <AdminAnnouncements />
+            </ProtectedGovStaff>
+          }
+        />
+        <Route path="/announcements" element={<GovernmentAnnouncements />} />
+        <Route
+          path="/embassy"
+          element={
+            <ProtectedGovStaff>
+              <EmbassyDashboard />
+            </ProtectedGovStaff>
+          }
+        />
+        <Route
+          path="/ministry"
+          element={
+            <ProtectedMinistryStaff>
+              <MinistryDashboard />
+            </ProtectedMinistryStaff>
+          }
+        />
+        <Route
+          path="/admin/ministries"
+          element={
+            <ProtectedAdmin>
+              <AdminMinistries />
             </ProtectedAdmin>
           }
         />
+
+        {/* National Registry Platform (Version 3.0) */}
+        <Route
+          path="/registry/citizens"
+          element={
+            <ProtectedRegistryStaff registryType="citizen">
+              <RegistryCitizens />
+            </ProtectedRegistryStaff>
+          }
+        />
+        <Route
+          path="/registry/citizens/:citizenId"
+          element={
+            <ProtectedRegistryStaff registryType="citizen">
+              <RegistryCitizenDetail />
+            </ProtectedRegistryStaff>
+          }
+        />
+        <Route
+          path="/registry/businesses"
+          element={
+            <ProtectedRegistryStaff registryType="business">
+              <RegistryBusinesses />
+            </ProtectedRegistryStaff>
+          }
+        />
+        <Route
+          path="/registry/businesses/:registrationNumber"
+          element={
+            <ProtectedRegistryStaff registryType="business">
+              <RegistryBusinessDetail />
+            </ProtectedRegistryStaff>
+          }
+        />
+        <Route
+          path="/registry/vehicles"
+          element={
+            <ProtectedRegistryStaff registryType="vehicle">
+              <RegistryVehicles />
+            </ProtectedRegistryStaff>
+          }
+        />
+        <Route
+          path="/registry/vehicles/:vin"
+          element={
+            <ProtectedRegistryStaff registryType="vehicle">
+              <RegistryVehicleDetail />
+            </ProtectedRegistryStaff>
+          }
+        />
+        <Route
+          path="/registry/properties"
+          element={
+            <ProtectedRegistryStaff registryType="property">
+              <RegistryProperties />
+            </ProtectedRegistryStaff>
+          }
+        />
+        <Route
+          path="/registry/properties/:parcelId"
+          element={
+            <ProtectedRegistryStaff registryType="property">
+              <RegistryPropertyDetail />
+            </ProtectedRegistryStaff>
+          }
+        />
+        <Route
+          path="/registry/search"
+          element={
+            <ProtectedAnyRegistryStaff>
+              <RegistrySearch />
+            </ProtectedAnyRegistryStaff>
+          }
+        />
+        <Route
+          path="/admin/registry"
+          element={
+            <ProtectedRegistryAdmin>
+              <RegistryAdminDashboard />
+            </ProtectedRegistryAdmin>
+          }
+        />
+        <Route
+          path="/registry/mine"
+          element={
+            <ProtectedRoute>
+              <MyRegistryRecords />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="/verify/business/:registrationNumber" element={<VerifyBusinessRegistration />} />
+        <Route path="/verify/vehicle/:plateNumber" element={<VerifyVehicleRegistration />} />
+
         <Route
           path="/admin/account-deletions"
           element={

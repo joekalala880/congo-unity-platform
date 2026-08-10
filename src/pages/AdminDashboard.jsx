@@ -56,13 +56,27 @@ function AdminDashboard() {
         <h2>Admin Tools</h2>
         <Link to="/admin/users">User Management</Link>
         <Link to="/admin/verifications">Verification Queue</Link>
+        <Link to="/admin/government-services">Government Services Overview</Link>
+        <Link to="/admin/document-lookup">Document Lookup</Link>
         <Link to="/admin/service-applications">Service Applications</Link>
+        <Link to="/admin/driver-licenses">Driver's Licenses</Link>
+        <Link to="/admin/appointments">Appointment Management</Link>
+        <Link to="/admin/announcements">Government Announcements</Link>
+        <Link to="/embassy">Embassy Portal (staff view)</Link>
+        <Link to="/admin/ministries">Ministry Administration</Link>
+        <Link to="/admin/registry">Registry Administration</Link>
+        <Link to="/registry/search">Universal Registry Search</Link>
         <Link to="/admin/account-deletions">Account Deletions</Link>
         <Link to="/admin/gallery">Gallery Manager</Link>
         <Link to="/admin/jobs">Jobs Administration</Link>
         <Link to="/admin/events">Events Administration</Link>
         <Link to="/admin/businesses">Business Directory Administration</Link>
         <Link to="/admin/crisis">Crisis Center Administration</Link>
+        <Link to="/admin/health/facilities">Health Facility Registry</Link>
+        <Link to="/admin/health/professionals">Health Professional Registry</Link>
+        <Link to="/admin/health/appointments">Medical Appointments</Link>
+        <Link to="/admin/education/schools">School Registry</Link>
+        <Link to="/admin/education/courses">Course Registration</Link>
       </aside>
 
       <main className="admin-main">

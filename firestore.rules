@@ -30,6 +30,214 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/congoleseProfiles/$(request.auth.uid)).data.role == "admin";
     }
 
+    // ---------- Embassy & Government Portal role model ----------
+    // Two new, narrower roles alongside the existing 'citizen'/'admin' —
+    // reuses the SAME congoleseProfiles.role field (no new collection, no
+    // change to isAdmin() itself) so an embassy staff account is just a
+    // profile with a different role value, exactly like every other role
+    // check in this file. These roles are ONLY ever checked from the
+    // government-services-scoped collections below (serviceApplications,
+    // driverLicenses, publicLicenseVerifications, the two audit-log
+    // collections, appointments, governmentAnnouncements), plus one
+    // narrow, deliberate widening of notifications' create rule (an
+    // embassy officer scheduling an appointment needs to be able to notify
+    // the citizen, the same way an admin already could) — every other
+    // collection in this file (jobs, events, gallery, crisis, messaging,
+    // businesses, congoleseProfiles/user-management itself, etc.) still
+    // checks isAdmin() alone and is completely unaffected by this section.
+    function isEmbassyOfficer() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/congoleseProfiles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/congoleseProfiles/$(request.auth.uid)).data.role == "embassy_officer";
+    }
+
+    function isEmbassySupervisor() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/congoleseProfiles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/congoleseProfiles/$(request.auth.uid)).data.role == "embassy_supervisor";
+    }
+
+    // "Has SOME elevated government-services permission" — read access,
+    // triage actions (mark under review, request more info), citizen
+    // lookup, document verification reads. Admin is always included (full
+    // admin can do everything embassy staff can, plus everything else).
+    function isGovStaff() {
+      return isAdmin() || isEmbassyOfficer() || isEmbassySupervisor();
+    }
+
+    // The subset of gov-staff actions reserved for supervisors and above:
+    // final approve/reject decisions, revoke/suspend/reactivate a license,
+    // publishing a government announcement, deleting a record. Mirrors a
+    // real consular office's escalation model — an Officer triages and
+    // recommends, a Supervisor (or full Admin) makes the final call.
+    function isGovSupervisorOrAdmin() {
+      return isAdmin() || isEmbassySupervisor();
+    }
+
+    // ---------- National Digital Government Platform: Ministry Portal ----------
+    // A SECOND, INDEPENDENT role axis from the Embassy Portal's
+    // admin/embassy_officer/embassy_supervisor `role` field above.
+    // Deliberately NOT folded into that same field — a person's Embassy
+    // Portal tier (if any) and their Ministry Portal assignment (if any)
+    // are orthogonal, so this uses two new congoleseProfiles fields instead:
+    // `ministryCode` (a ministries/{code} document ID — 'interior',
+    // 'justice', 'foreign_affairs', 'health', 'education', 'transport',
+    // 'commerce') and `ministryRole` ('ministry_staff' or 'ministry_admin').
+    // A citizen has neither field set. isAdmin() (Super Admin) can always
+    // do everything a ministry_admin can, same "admin trumps everything"
+    // pattern as isGovStaff()/isGovSupervisorOrAdmin() above.
+    // NOTE: ministryRole/ministryCode are brand-new optional fields — no
+    // existing congoleseProfiles document has ever had them set, and there
+    // is no migration backfilling them. Direct dot access
+    // (`get(...).data.ministryRole`) throws an evaluation error for any
+    // document missing the key, and that error would propagate up through
+    // an `||` chain (e.g. congoleseProfiles' read rule) and deny the WHOLE
+    // request rather than just this one clause — breaking public-profile
+    // reads platform-wide for every citizen until every profile happened
+    // to have the field. `.get(field, default)` is Firestore Rules' safe
+    // accessor for exactly this case, so every reference to these two
+    // fields anywhere in this file uses it instead of dot access.
+    function isMinistryStaff() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/congoleseProfiles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/congoleseProfiles/$(request.auth.uid)).data.get('ministryRole', null) in ['ministry_staff', 'ministry_admin'];
+    }
+
+    function isMinistryAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/congoleseProfiles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/congoleseProfiles/$(request.auth.uid)).data.get('ministryRole', null) == 'ministry_admin';
+    }
+
+    function callerMinistryCode() {
+      return get(/databases/$(database)/documents/congoleseProfiles/$(request.auth.uid)).data.get('ministryCode', null);
+    }
+
+    // Scopes a check to ONE specific ministry — "is this caller staff of
+    // THIS ministry", not just "staff of some ministry". This is what
+    // enforces "every ministry should only access its own services".
+    function isMinistryStaffOf(code) {
+      return isMinistryStaff() && callerMinistryCode() == code;
+    }
+
+    function isMinistryAdminOf(code) {
+      return isMinistryAdmin() && callerMinistryCode() == code;
+    }
+
+    // Static serviceType -> ministry mapping, same pattern as
+    // isValidServiceType() above — a whitelist to extend when a new
+    // service is added, not a Firestore lookup (cheaper, and avoids a
+    // circular dependency between serviceApplications' rules and a
+    // ministries document read). Only the 3 service types that actually
+    // exist today are mapped; Health/Education/Commerce have no backing
+    // serviceType yet, so their ministry dashboards show an honest empty
+    // state rather than fabricated data — see MinistryDashboard.jsx.
+    function serviceTypeMinistryCode(serviceType) {
+      return serviceType == 'birth_certificate' ? 'justice'
+        : serviceType == 'passport' ? 'foreign_affairs'
+        : serviceType == 'driver_license' ? 'transport'
+        : null;
+    }
+
+    // ---------- National Registry Platform (Version 3.0) ----------
+    // A THIRD, independent role axis — congoleseProfiles.registryRole —
+    // alongside `role` (Embassy Portal) and `ministryCode`/`ministryRole`
+    // (Ministry Portal). Someone can be any combination of these three
+    // (or none); they are deliberately never folded into one field, same
+    // reasoning as the Ministry Portal pass. Values: 'registry_admin'
+    // (full access across all 4 registries — a level below Super Admin,
+    // above the type-scoped officers), 'citizen_registry_officer',
+    // 'business_registry_officer', 'vehicle_registry_officer',
+    // 'property_registry_officer' (each scoped to exactly one registry
+    // type). isAdmin() (Super Admin) always has full access to everything
+    // here too, same "admin trumps all" convention as every other role
+    // axis in this file.
+    //
+    // Same missing-field hazard as ministryRole/ministryCode: registryRole
+    // does not exist on any current profile, so every reference uses the
+    // safe .get(field, default) accessor, never dot access.
+    function callerRegistryRole() {
+      return get(/databases/$(database)/documents/congoleseProfiles/$(request.auth.uid)).data.get('registryRole', null);
+    }
+
+    function isRegistryAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/congoleseProfiles/$(request.auth.uid))
+        && callerRegistryRole() == 'registry_admin';
+    }
+
+    function isCitizenRegistryOfficer() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/congoleseProfiles/$(request.auth.uid))
+        && callerRegistryRole() == 'citizen_registry_officer';
+    }
+
+    function isBusinessRegistryOfficer() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/congoleseProfiles/$(request.auth.uid))
+        && callerRegistryRole() == 'business_registry_officer';
+    }
+
+    function isVehicleRegistryOfficer() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/congoleseProfiles/$(request.auth.uid))
+        && callerRegistryRole() == 'vehicle_registry_officer';
+    }
+
+    function isPropertyRegistryOfficer() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/congoleseProfiles/$(request.auth.uid))
+        && callerRegistryRole() == 'property_registry_officer';
+    }
+
+    // "Can staff the Citizen Registry" — admin, registry_admin, or the
+    // type-specific officer. One of these per registry type, mirroring
+    // isGovStaff()'s "some elevated permission for this specific area"
+    // pattern rather than one all-registries isGovStaff()-style helper,
+    // because — unlike Embassy Portal's officer/supervisor, which differ
+    // only in ESCALATION tier within the same workflow — these four
+    // officer roles are scoped to entirely DIFFERENT, unrelated registries,
+    // and a vehicle officer having implicit access to property records
+    // (the most sensitive registry per the spec) would be a real
+    // over-grant, not a convenience.
+    function canStaffCitizenRegistry() {
+      return isAdmin() || isRegistryAdmin() || isCitizenRegistryOfficer();
+    }
+
+    function canStaffBusinessRegistry() {
+      return isAdmin() || isRegistryAdmin() || isBusinessRegistryOfficer();
+    }
+
+    function canStaffVehicleRegistry() {
+      return isAdmin() || isRegistryAdmin() || isVehicleRegistryOfficer();
+    }
+
+    // Deliberately NOT isRegistryAdmin() alone — property is explicitly
+    // called out as sensitive/restricted in the spec, so even a
+    // registry_admin (who can touch every OTHER registry) needs to be
+    // scoped no more broadly than "admin or the specific property
+    // officer" here. Full Super Admin (isAdmin()) is the only universal
+    // override, same as everywhere else.
+    function canStaffPropertyRegistry() {
+      return isAdmin() || isPropertyRegistryOfficer();
+    }
+
+    // "Some registry staff role, any type" — used only for the
+    // congoleseProfiles read widening below (Citizen Registry search /
+    // Universal Registry Search need to look up any citizen, same
+    // "citizen lookup" reasoning as isGovStaff()/isMinistryStaff()
+    // already get). Never used for an actual registry collection's rules
+    // — those always use the type-scoped canStaff*Registry() helpers
+    // above so a vehicle officer's broad citizen-search access doesn't
+    // imply anything about property/business/vehicle registry access.
+    function isAnyRegistryStaff() {
+      return isRegistryAdmin()
+        || isCitizenRegistryOfficer()
+        || isBusinessRegistryOfficer()
+        || isVehicleRegistryOfficer()
+        || isPropertyRegistryOfficer();
+    }
+
     // Backs the 'verified-only' profile visibility option (Phase 3) — same
     // canonical doc-ID-equals-Auth-UID lookup as isAdmin(), just checking
     // status instead of role.
@@ -92,7 +300,19 @@ service cloud.firestore {
     // the caller isn't allowed to see rather than erroring, so this cascades
     // privacy everywhere without touching those pages.
     match /congoleseProfiles/{profileId} {
-      allow read: if isAdmin()
+      // Widened from isAdmin() alone to isGovStaff() || isMinistryStaff() —
+      // fixes a gap from the Embassy Portal pass: AdminDocumentLookup.jsx's
+      // ROUTE was widened to gov staff (ProtectedGovStaff), but this READ
+      // rule was never widened alongside it, so an embassy officer using
+      // that page would have silently gotten an incomplete citizen search
+      // (only public/verified-only profiles, missing everyone else) rather
+      // than the full directory an admin sees. isMinistryStaff() is added
+      // here for the same reason, ahead of this pass's own Citizen Search
+      // goal — both are "staff who legitimately need to look up any
+      // citizen", same as admin already could.
+      allow read: if isGovStaff()
+        || isMinistryStaff()
+        || isAnyRegistryStaff()
         || (isSignedIn() && resource.data.userId == request.auth.uid)
         || !('visibility' in resource.data)
         || resource.data.visibility == 'public'
@@ -104,7 +324,18 @@ service cloud.firestore {
         && isNonEmptyString(request.resource.data.firstName)
         && isNonEmptyString(request.resource.data.lastName)
         && request.resource.data.role == "citizen"
-        && request.resource.data.status == "pending_verification";
+        && request.resource.data.status == "pending_verification"
+        // This create rule has no keys().hasOnly() allowlist (pre-existing,
+        // out of scope to change broadly here), which means without an
+        // explicit check, a new signup could stuff ministryCode/
+        // ministryRole/registryRole into their OWN first-ever profile
+        // document and self-assign as staff before any real admin ever
+        // touches it. role is already pinned to "citizen" above for the
+        // same reason; these fields need the same treatment since nothing
+        // else in this rule constrains them.
+        && !('ministryCode' in request.resource.data)
+        && !('ministryRole' in request.resource.data)
+        && !('registryRole' in request.resource.data);
 
       // Admins may change anything (status, role, verification, etc).
       // Otherwise: the profile owner may edit their own contact/bio fields,
@@ -129,6 +360,54 @@ service cloud.firestore {
         || (
           isSignedIn()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followers'])
+        )
+        // Ministry Portal's "Staff Management" goal: a ministry_admin may
+        // assign/unassign OTHER users to/from their OWN ministry only.
+        // Tightly scoped to prevent every form of self-escalation:
+        //  - can't touch their own profile via this branch (profileId !=
+        //    caller's uid) — a ministry_admin can't use this path to
+        //    promote themselves further or dodge isSelfLockout-style
+        //    protections; a Super Admin handles any change to a ministry
+        //    staffer's OWN assignment instead.
+        //  - can only ever write ministryCode == their OWN
+        //    callerMinistryCode() — can't move someone into a DIFFERENT
+        //    ministry than the one they administer, and can't create a
+        //    brand-new ministryCode value (see the ministries collection
+        //    below — the code must already exist as a real ministry, since
+        //    isMinistryAdminOf requires the caller's own profile to
+        //    already carry that exact code).
+        //  - the target's ministryRole may only become 'ministry_staff' or
+        //    'ministry_admin' (never null via this branch — removal is a
+        //    separate, equally-scoped case below) or be cleared back to
+        //    null (offboarding), never anything else.
+        //  - can NEVER touch `role`, `status`, or any other field — a
+        //    ministry_admin has zero ability to grant citizen/embassy/full
+        //    admin privileges or touch verification status through this
+        //    door.
+        || (
+          isMinistryAdmin()
+          && profileId != request.auth.uid
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ministryCode', 'ministryRole'])
+          && (
+            (
+              request.resource.data.ministryCode == callerMinistryCode()
+              && request.resource.data.ministryRole in ['ministry_staff', 'ministry_admin']
+            )
+            || (
+              // Offboarding: only allowed if the person being removed was
+              // already assigned to the ADMIN's OWN ministry — a
+              // ministry_admin can't reach into another ministry to clear
+              // someone else's assignment either. Guarded with the 'in'
+              // check (same pattern as isValidIdentityFieldChange above) so
+              // trying to "offboard" someone who was never assigned fails
+              // cleanly (false) instead of erroring on a missing field.
+              ('ministryCode' in resource.data)
+              && resource.data.ministryCode == callerMinistryCode()
+              && request.resource.data.ministryCode == null
+              && request.resource.data.ministryRole == null
+            )
+          )
         );
 
       allow delete: if isAdmin();
@@ -893,11 +1172,70 @@ service cloud.firestore {
     // own subset). Documents are never government-issued by this platform;
     // that's enforced in the UI copy, not here.
     function isValidServiceType() {
-      return request.resource.data.serviceType in ['birth_certificate', 'passport'];
+      return request.resource.data.serviceType in ['birth_certificate', 'passport', 'driver_license'];
+    }
+
+    // Hardening: a renewal/replacement/upgrade must reference a license that
+    // (a) actually exists, (b) belongs to the SAME citizen making the
+    // request — never someone else's license — and (c) is currently
+    // 'active'. exists() is checked before get() so a typo'd/nonexistent
+    // license number fails closed instead of throwing a rules-evaluation
+    // error. Short-circuits to true immediately for birth_certificate/
+    // passport and for a brand-new license request, so this extra get()
+    // read only ever happens for the driver_license renewal/replacement/
+    // upgrade case it exists to protect.
+    function isValidLicenseReference() {
+      return request.resource.data.serviceType != 'driver_license'
+        || !(request.resource.data.licenseRequestType in ['renewal', 'replacement', 'upgrade'])
+        || (
+          isNonEmptyString(request.resource.data.existingLicenseNumber)
+          && exists(/databases/$(database)/documents/driverLicenses/$(request.resource.data.existingLicenseNumber))
+          && get(/databases/$(database)/documents/driverLicenses/$(request.resource.data.existingLicenseNumber)).data.userId == request.auth.uid
+          && get(/databases/$(database)/documents/driverLicenses/$(request.resource.data.existingLicenseNumber)).data.status == 'active'
+        );
+    }
+
+    // Phase 3 hardening: passport has no separate issued-record collection
+    // the way driver_license has driverLicenses (the approved
+    // serviceApplications document itself IS the issued document — see
+    // AdminServiceApplicationDetail.jsx's issuedIssueDate/
+    // issuedExpirationDate). previousApplicationId is an OPTIONAL,
+    // additional linkage: only set when a renewal is started from the
+    // Document Wallet's "Renew" action (which knows the exact prior
+    // application), never required for the pre-existing free-text
+    // currentPassportNumber-based renewal flow to keep working unchanged.
+    // Whenever it IS present, it must reference an approved passport
+    // application belonging to the SAME citizen that hasn't already been
+    // superseded by an even newer renewal.
+    function isValidPassportReference() {
+      return request.resource.data.serviceType != 'passport'
+        || !('previousApplicationId' in request.resource.data)
+        || request.resource.data.previousApplicationId == ''
+        || (
+          exists(/databases/$(database)/documents/serviceApplications/$(request.resource.data.previousApplicationId))
+          && get(/databases/$(database)/documents/serviceApplications/$(request.resource.data.previousApplicationId)).data.applicantUserId == request.auth.uid
+          && get(/databases/$(database)/documents/serviceApplications/$(request.resource.data.previousApplicationId)).data.serviceType == 'passport'
+          && get(/databases/$(database)/documents/serviceApplications/$(request.resource.data.previousApplicationId)).data.status == 'approved'
+          && !('supersededBy' in get(/databases/$(database)/documents/serviceApplications/$(request.resource.data.previousApplicationId)).data)
+        );
     }
 
     match /serviceApplications/{applicationId} {
-      allow read: if isAdmin() || (isSignedIn() && resource.data.applicantUserId == request.auth.uid);
+      // Ministry Portal's "Pending Requests" goal: read-only, scoped to
+      // whichever ministry owns this application's serviceType (see
+      // serviceTypeMinistryCode() above). Deliberately READ-ONLY — this
+      // pass does not grant ministry staff any write/update access to
+      // serviceApplications. Application review/approval stays exclusively
+      // the Embassy Portal's job (isGovStaff()/isGovSupervisorOrAdmin()
+      // below, untouched); giving two separate staff hierarchies write
+      // access to the same workflow would create a real dual-authority
+      // conflict (who has final say on an approval?) that the source
+      // request didn't ask for and isn't worth the risk. A ministry whose
+      // serviceTypeMinistryCode has no mapping (Health/Education/Commerce
+      // today) simply never matches this branch — same as before.
+      allow read: if isGovStaff()
+        || (isSignedIn() && resource.data.applicantUserId == request.auth.uid)
+        || isMinistryStaffOf(serviceTypeMinistryCode(resource.data.serviceType));
 
       allow create: if isSignedIn()
         && request.resource.data.applicantUserId == request.auth.uid
@@ -905,6 +1243,8 @@ service cloud.firestore {
         && request.resource.data.citizenId
              == get(/databases/$(database)/documents/congoleseProfiles/$(request.auth.uid)).data.citizenId
         && isValidServiceType()
+        && isValidLicenseReference()
+        && isValidPassportReference()
         && isNonEmptyString(request.resource.data.applicantFullName)
         && request.resource.data.status in ['draft', 'submitted']
         && request.resource.data.createdAt is timestamp
@@ -916,8 +1256,11 @@ service cloud.firestore {
              'applicantFullName', 'dateOfBirth', 'placeOfBirth', 'provinceOfBirth', 'territoryOfBirth',
              'fatherFullName', 'motherFullName', 'reasonForRequest', 'deliveryPreference',
              'passportType', 'applicationMode', 'currentPassportNumber',
-             'currentPassportIssueDate', 'currentPassportExpirationDate',
+             'currentPassportIssueDate', 'currentPassportExpirationDate', 'previousApplicationId',
              'emergencyContactName', 'emergencyContactPhone',
+             'address', 'currentCountry', 'licenseRequestType', 'requestedLicenseClass',
+             'existingLicenseNumber', 'issueDate', 'expirationDate', 'reasonForReplacement',
+             'emergencyContact', 'visionDeclaration', 'medicalDeclaration', 'signature',
              'supportingDocuments', 'status', 'submittedAt', 'reviewedAt', 'reviewedBy', 'reviewerId',
              'rejectionReason', 'requestMoreInfoMessage', 'createdAt', 'updatedAt'
            ]);
@@ -934,7 +1277,32 @@ service cloud.firestore {
       // reviewerId/reviewedAt/reviewedBy/rejectionReason/
       // requestMoreInfoMessage are always admin-only; applicantUserId/
       // citizenId/serviceType/createdAt are immutable history.
-      allow update: if isAdmin()
+      //
+      // Self-approval hardening: gov staff (admin OR embassy officer/
+      // supervisor) who is ALSO the applicant on this application (e.g.
+      // an embassy officer applying for their own driver's license) is
+      // deliberately excluded from the gov-staff branch below —
+      // resource.data.applicantUserId != request.auth.uid is required.
+      // That person falls through to the citizen branch instead, which
+      // only ever allows the same limited self-service transitions any
+      // citizen gets — never mark-under-review, approve, reject, or
+      // request-more-info on their own application. Someone else on staff
+      // must review it.
+      //
+      // Officer vs Supervisor/Admin: an Embassy Officer may only move a
+      // status to 'under_review' or 'more_information_required' — triage,
+      // not a final decision. Approving, rejecting, or any other admin-only
+      // write (internal notes, etc.) requires isGovSupervisorOrAdmin().
+      // Full Admin is completely unrestricted, same as before this role
+      // model existed.
+      allow update: if (
+          isGovStaff()
+          && resource.data.applicantUserId != request.auth.uid
+          && (
+            isGovSupervisorOrAdmin()
+            || request.resource.data.status in ['under_review', 'more_information_required']
+          )
+        )
         || (
           isSignedIn() && resource.data.applicantUserId == request.auth.uid
           && request.resource.data.applicantUserId == resource.data.applicantUserId
@@ -942,6 +1310,8 @@ service cloud.firestore {
           && request.resource.data.reviewerId == resource.data.reviewerId
           && request.resource.data.reviewedAt == resource.data.reviewedAt
           && request.resource.data.createdAt == resource.data.createdAt
+          && isValidLicenseReference()
+          && isValidPassportReference()
           && (
             (resource.data.status == 'draft' && request.resource.data.status in ['draft', 'submitted', 'withdrawn'])
             || (resource.data.status == 'submitted' && request.resource.data.status == 'withdrawn')
@@ -951,20 +1321,25 @@ service cloud.firestore {
                'applicantFullName', 'dateOfBirth', 'placeOfBirth', 'provinceOfBirth', 'territoryOfBirth',
                'fatherFullName', 'motherFullName', 'reasonForRequest', 'deliveryPreference',
                'passportType', 'applicationMode', 'currentPassportNumber',
-               'currentPassportIssueDate', 'currentPassportExpirationDate',
+               'currentPassportIssueDate', 'currentPassportExpirationDate', 'previousApplicationId',
                'emergencyContactName', 'emergencyContactPhone',
+               'address', 'currentCountry', 'licenseRequestType', 'requestedLicenseClass',
+               'existingLicenseNumber', 'issueDate', 'expirationDate', 'reasonForReplacement',
+               'emergencyContact', 'visionDeclaration', 'medicalDeclaration', 'signature',
                'supportingDocuments', 'status', 'submittedAt', 'updatedAt'
              ])
         );
 
       allow delete: if isAdmin();
 
-      // Internal admin notes — never visible to the applicant, even though
-      // they can read the parent application. Append-only.
+      // Internal review notes — never visible to the applicant, even
+      // though they can read the parent application. Append-only. Gov
+      // staff (officer or supervisor) can both read and add notes — triage
+      // collaboration doesn't need the supervisor-only gate.
       match /reviewNotes/{noteId} {
-        allow read: if isAdmin();
+        allow read: if isGovStaff();
 
-        allow create: if isAdmin()
+        allow create: if isGovStaff()
           && request.resource.data.authorId == request.auth.uid
           && isNonEmptyString(request.resource.data.message)
           && request.resource.data.createdAt is timestamp
@@ -981,7 +1356,7 @@ service cloud.firestore {
     // creation/submission/withdrawal) is specific to this workflow rather
     // than identity verification.
     match /serviceApplicationAuditLogs/{logId} {
-      allow read: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow read: if isGovStaff() || (isSignedIn() && resource.data.userId == request.auth.uid);
 
       allow create: if isSignedIn()
         && request.resource.data.actorId == request.auth.uid
@@ -989,7 +1364,7 @@ service cloud.firestore {
         && request.resource.data.applicationId is string
         && request.resource.data.type in [
              'creation', 'submission', 'review_started', 'approval', 'rejection',
-             'request_more_info', 'withdrawal'
+             'request_more_info', 'withdrawal', 'superseded'
            ]
         && request.resource.data.createdAt is timestamp
         && request.resource.data.keys().hasOnly([
@@ -997,8 +1372,624 @@ service cloud.firestore {
            ])
         && (
           (request.resource.data.actorRole == 'citizen' && request.resource.data.userId == request.auth.uid)
-          || (request.resource.data.actorRole == 'admin' && isAdmin())
+          // Embassy Officers/Supervisors log under the same 'admin'
+          // actorRole an existing full Admin does — the client's
+          // logApplicationAuditEvent() call sites are unchanged by this
+          // role model, only who's ALLOWED to call them widens. The audit
+          // trail still records exactly who (actorId) did it; it just
+          // doesn't distinguish staff tier at the log-entry level.
+          || (request.resource.data.actorRole == 'admin' && isGovStaff())
         );
+
+      allow update, delete: if false;
+    }
+
+    // ---------- driverLicenses ----------
+    // Issued only by an admin's approval action on a 'driver_license'
+    // serviceApplications document (see AdminServiceApplicationDetail.jsx) —
+    // never created or edited directly by a citizen. Doc ID is the generated
+    // license number itself, so both the owner's Identity Dashboard and the
+    // public QR verification lookup (publicLicenseVerifications, below) can
+    // resolve a license by number without a query. "Immutable except through
+    // admin actions" per spec: owners can always read their own record, but
+    // only an admin can ever write one.
+    match /driverLicenses/{licenseNumber} {
+      allow read: if isGovStaff() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      // Issuing a license is the "approve" decision for a driver_license
+      // application — supervisor/admin tier only, same as approve/reject on
+      // serviceApplications. Freshly issued licenses always start 'active'
+      // — status is tightened to that single value here (not just "is
+      // string") since anything else at issuance time would be a bug, not
+      // a legitimate state.
+      allow create: if isGovSupervisorOrAdmin()
+        && request.resource.data.licenseNumber == licenseNumber
+        && isNonEmptyString(request.resource.data.userId)
+        && isNonEmptyString(request.resource.data.citizenId)
+        && isNonEmptyString(request.resource.data.applicationId)
+        && request.resource.data.licenseClass in ['A', 'B', 'C', 'D']
+        && request.resource.data.status == 'active'
+        && request.resource.data.issueDate is string
+        && request.resource.data.expirationDate is string
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'licenseNumber', 'userId', 'citizenId', 'applicationId', 'holderFullName',
+             'licenseClass', 'issueDate', 'expirationDate', 'status',
+             'createdAt', 'createdBy', 'updatedAt'
+           ]);
+
+      // Supervisor/admin tier only — "immutable except through a
+      // supervisor-level action". Identity/issuance fields never change
+      // post-issuance. Status may only move within the modeled lifecycle,
+      // and moving to 'suspended' or 'revoked' requires a non-empty
+      // statusReason — the "required reason" hardening requirement,
+      // enforced here rather than trusting the UI to ask for one.
+      allow update: if isGovSupervisorOrAdmin()
+        && request.resource.data.licenseNumber == resource.data.licenseNumber
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.citizenId == resource.data.citizenId
+        && request.resource.data.applicationId == resource.data.applicationId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.status in ['active', 'suspended', 'revoked', 'replaced']
+        && (
+          !(request.resource.data.status in ['suspended', 'revoked'])
+          || isNonEmptyString(request.resource.data.statusReason)
+        )
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'licenseNumber', 'userId', 'citizenId', 'applicationId', 'holderFullName',
+             'licenseClass', 'issueDate', 'expirationDate', 'status',
+             'statusReason', 'statusChangedAt', 'statusChangedBy', 'supersededBy',
+             'createdAt', 'createdBy', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- driverLicenseAuditLogs ----------
+    // Append-only lifecycle trail for an ISSUED license specifically
+    // (issued, suspended, revoked, superseded) — separate from
+    // serviceApplicationAuditLogs, which covers the application workflow
+    // that precedes issuance. Same shape/guarantees as that collection.
+    match /driverLicenseAuditLogs/{logId} {
+      allow read: if isGovStaff() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      // Only supervisor/admin tier ever issues/suspends/revokes a license
+      // (see driverLicenses' create/update above), so only that tier ever
+      // legitimately writes here — an Embassy Officer has no action that
+      // would produce one of these events.
+      allow create: if isSignedIn()
+        && request.resource.data.actorId == request.auth.uid
+        && request.resource.data.actorRole == 'admin'
+        && isGovSupervisorOrAdmin()
+        && isNonEmptyString(request.resource.data.licenseNumber)
+        && isNonEmptyString(request.resource.data.userId)
+        && request.resource.data.type in ['issued', 'suspended', 'revoked', 'reactivated', 'superseded']
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'type', 'licenseNumber', 'userId', 'actorId', 'actorRole', 'message', 'createdAt'
+           ]);
+
+      allow update, delete: if false;
+    }
+
+    // ---------- publicLicenseVerifications ----------
+    // Minimal public-safe mirror of an approved driver's license, keyed by
+    // licenseNumber — same rationale and pattern as publicVerifications
+    // above (Firestore rules can't redact individual fields from a read, so
+    // a deliberately-narrow mirror collection is the only way to let
+    // /verify/license/:licenseNumber be publicly readable without exposing
+    // the full driverLicenses/serviceApplications documents — no address,
+    // DOB, emergency contact, medical/vision declarations, signature, or
+    // uploaded documents live here, ever). Written only alongside the
+    // driverLicenses record itself, so this is also admin-write-only.
+    match /publicLicenseVerifications/{licenseNumber} {
+      allow read: if true;
+
+      allow create: if isGovSupervisorOrAdmin()
+        && request.resource.data.licenseNumber == licenseNumber
+        && request.resource.data.status == 'active'
+        && request.resource.data.keys().hasOnly([
+             'licenseNumber', 'holderFullName', 'licenseClass',
+             'issueDate', 'expirationDate', 'status'
+           ]);
+
+      // Kept in lockstep with driverLicenses' status whenever gov staff
+      // suspends/revokes/supersedes — same allowed status values, same
+      // strict keys().hasOnly() (this mirror must NEVER grow a field that
+      // isn't already in the create allowlist above; there is no
+      // legitimate reason for it to ever hold an address, DOB, contact
+      // info, or document reference).
+      allow update: if isGovSupervisorOrAdmin()
+        && request.resource.data.licenseNumber == resource.data.licenseNumber
+        && request.resource.data.status in ['active', 'suspended', 'revoked', 'replaced']
+        && request.resource.data.keys().hasOnly([
+             'licenseNumber', 'holderFullName', 'licenseClass',
+             'issueDate', 'expirationDate', 'status'
+           ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- appointments ----------
+    // Foundation laid during the National Citizen Portal pass (read-only
+    // from the citizen side at the time); the Embassy & Government Portal
+    // pass is this collection's first real writer. Scheduling/rescheduling/
+    // cancelling appointments is treated as day-to-day operational work —
+    // like triaging serviceApplications — rather than a final decision, so
+    // it's gated to isGovStaff() (officer or supervisor or admin), the same
+    // tier that can triage applications into under_review. Deletion is a
+    // destructive, rarely-needed action and stays isAdmin()-only, matching
+    // the driverLicenses/serviceApplications delete pattern. Deliberately
+    // reuses congoleseProfiles' citizenId rather than introducing a second
+    // identity reference, and deliberately does NOT duplicate anything
+    // from serviceApplications — serviceType here is just an optional
+    // label for which service the appointment relates to, not a workflow.
+    match /appointments/{appointmentId} {
+      allow read: if isGovStaff() || (isSignedIn() && resource.data.citizenUserId == request.auth.uid);
+
+      allow create: if isGovStaff()
+        && isNonEmptyString(request.resource.data.citizenUserId)
+        && isNonEmptyString(request.resource.data.citizenId)
+        && isNonEmptyString(request.resource.data.title)
+        && (!('serviceType' in request.resource.data) || request.resource.data.serviceType == null || isValidServiceType())
+        && request.resource.data.scheduledAt is timestamp
+        && request.resource.data.status == 'scheduled'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'citizenUserId', 'citizenId', 'title', 'serviceType', 'location',
+             'scheduledAt', 'status', 'notes', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+           ]);
+
+      allow update: if isGovStaff()
+        && request.resource.data.citizenUserId == resource.data.citizenUserId
+        && request.resource.data.citizenId == resource.data.citizenId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.status in ['scheduled', 'completed', 'cancelled', 'no_show']
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'citizenUserId', 'citizenId', 'title', 'serviceType', 'location',
+             'scheduledAt', 'status', 'notes', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+           ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- governmentAnnouncements ----------
+    // Embassy & Government Portal's "Government Announcements" goal.
+    // Deliberately a NEW collection rather than a reuse of `news` — an
+    // audit of `news`'s rules (see validPublishedCreate()) found that ANY
+    // signed-in user can publish news with no admin gate at all, which is
+    // fine for community news but wrong for official government
+    // announcements, which need supervisor+/admin-only write. Retrofitting
+    // `news` with a stricter gate was out of scope (risk of breaking
+    // whatever that open-write behavior was meant to support), so this is
+    // its own collection instead. Public read, same as `news`, since
+    // announcements are meant to be seen by everyone, signed in or not.
+    match /governmentAnnouncements/{announcementId} {
+      allow read: if true;
+
+      allow create: if isGovSupervisorOrAdmin()
+        && isNonEmptyString(request.resource.data.title)
+        && isNonEmptyString(request.resource.data.body)
+        && request.resource.data.authorId == request.auth.uid
+        && isNonEmptyString(request.resource.data.authorEmail)
+        && request.resource.data.pinned is bool
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'title', 'body', 'authorId', 'authorEmail', 'pinned', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if isGovSupervisorOrAdmin()
+        && request.resource.data.authorId == resource.data.authorId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isNonEmptyString(request.resource.data.title)
+        && isNonEmptyString(request.resource.data.body)
+        && request.resource.data.pinned is bool
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'title', 'body', 'authorId', 'authorEmail', 'pinned', 'createdAt', 'updatedAt'
+           ]);
+
+      // Deletion stays supervisor+/admin too (not tightened to admin-only
+      // like the destructive actions elsewhere) — an announcement is a
+      // published statement, not a citizen-facing legal document like a
+      // license or application; the same tier that can publish one can
+      // retract it.
+      allow delete: if isGovSupervisorOrAdmin();
+    }
+
+    // ---------- ministries ----------
+    // National Digital Government Platform's Ministry Portal. Doc ID IS
+    // the ministry's code (e.g. `ministries/interior`) — the same value
+    // stored in congoleseProfiles.ministryCode and matched by
+    // serviceTypeMinistryCode() above, so every lookup is a direct doc
+    // read/exists() check rather than a query. Public read (a directory of
+    // which ministries exist is not sensitive — same reasoning as
+    // governmentAnnouncements). Create/update/delete are Super-Admin-only:
+    // this is exactly the "Super Admin can create ministries" goal, kept
+    // deliberately narrower than isGovStaff()/isMinistryAdmin() — creating
+    // or deleting a whole ministry is a platform-structure change, not a
+    // day-to-day gov-staff or ministry-staff action.
+    match /ministries/{ministryCode} {
+      allow read: if true;
+
+      allow create: if isAdmin()
+        && request.resource.data.code == ministryCode
+        && isNonEmptyString(request.resource.data.name)
+        && isNonEmptyString(request.resource.data.description)
+        && request.resource.data.serviceTypes is list
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'code', 'name', 'description', 'serviceTypes', 'createdAt', 'createdBy', 'updatedAt'
+           ]);
+
+      allow update: if isAdmin()
+        && request.resource.data.code == resource.data.code
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isNonEmptyString(request.resource.data.name)
+        && isNonEmptyString(request.resource.data.description)
+        && request.resource.data.serviceTypes is list
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'code', 'name', 'description', 'serviceTypes', 'createdAt', 'createdBy', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- ministryAuditLogs ----------
+    // Append-only trail for ministry-structure events (ministry created,
+    // staff assigned/removed) — same shape/guarantees as the other audit
+    // log collections in this file. Written by both the Super Admin path
+    // (creating a ministry, direct staff assignment) and a ministry_admin's
+    // own staff-management actions, so create allows either, matching
+    // exactly who congoleseProfiles' update rule above lets touch
+    // ministryCode/ministryRole.
+    match /ministryAuditLogs/{logId} {
+      allow read: if isAdmin() || isMinistryStaffOf(resource.data.ministryCode);
+
+      allow create: if isSignedIn()
+        && request.resource.data.actorId == request.auth.uid
+        && isNonEmptyString(request.resource.data.ministryCode)
+        && request.resource.data.type in ['ministry_created', 'staff_assigned', 'staff_removed']
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'type', 'ministryCode', 'actorId', 'actorEmail', 'message', 'createdAt'
+           ])
+        && (isAdmin() || isMinistryAdminOf(request.resource.data.ministryCode));
+
+      allow update, delete: if false;
+    }
+
+    // ---------- nationalRegistry ----------
+    // The Version 3.0 National Citizen Registry. Doc ID = citizenId.
+    // Deliberately NOT a copy of identity data — name/DOB/documents all
+    // stay in congoleseProfiles/serviceApplications/driverLicenses and are
+    // joined at read time by the client (see nationalRegistryService.js).
+    // This collection holds only what doesn't already exist elsewhere: the
+    // registry's OWN lifecycle status (active/suspended/archived) — kept
+    // separate from congoleseProfiles.status (identity verification) so
+    // this pass doesn't overload that field with an unrelated workflow —
+    // plus officer notes and the standard audit-friendly timestamps.
+    match /nationalRegistry/{citizenId} {
+      allow read: if canStaffCitizenRegistry() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      // The citizenId being registered must belong to a REAL congolese
+      // profile with that exact citizenId — prevents a fabricated registry
+      // entry with no backing identity (duplicate/orphan prevention).
+      allow create: if canStaffCitizenRegistry()
+        && request.resource.data.citizenId == citizenId
+        && isNonEmptyString(request.resource.data.userId)
+        && get(/databases/$(database)/documents/congoleseProfiles/$(request.resource.data.userId)).data.citizenId == citizenId
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'citizenId', 'userId', 'status', 'statusReason', 'notes',
+             'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+           ]);
+
+      allow update: if canStaffCitizenRegistry()
+        && request.resource.data.citizenId == resource.data.citizenId
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.status in ['active', 'suspended', 'archived']
+        && (
+          !(request.resource.data.status in ['suspended', 'archived'])
+          || isNonEmptyString(request.resource.data.statusReason)
+        )
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'citizenId', 'userId', 'status', 'statusReason', 'notes',
+             'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+           ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- businessRegistry ----------
+    // Doc ID = registrationNumber (natural uniqueness — Firestore's
+    // `create` operation only ever fires against a path with no existing
+    // document, so two records can never share a registration number).
+    // Deliberately links to the EXISTING `businesses` (Business Directory)
+    // collection via `directoryListingId` rather than rebuilding it —
+    // address/category/description/etc all stay on that document.
+    // `businessName` is intentionally denormalized here for list/search
+    // display, the same "small denormalized display field" tradeoff
+    // driverLicenses.holderFullName already makes elsewhere in this file.
+    match /businessRegistry/{registrationNumber} {
+      allow read: if canStaffBusinessRegistry() || (isSignedIn() && resource.data.ownerUserId == request.auth.uid);
+
+      // The linked directory listing must exist and actually belong to
+      // the same owner being registered — prevents registering a business
+      // number against someone else's directory listing.
+      allow create: if canStaffBusinessRegistry()
+        && request.resource.data.registrationNumber == registrationNumber
+        && isNonEmptyString(request.resource.data.directoryListingId)
+        && isNonEmptyString(request.resource.data.ownerUserId)
+        && isNonEmptyString(request.resource.data.businessName)
+        && get(/databases/$(database)/documents/businesses/$(request.resource.data.directoryListingId)).data.ownerUserId == request.resource.data.ownerUserId
+        && request.resource.data.status in ['pending', 'active']
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'registrationNumber', 'directoryListingId', 'ownerUserId', 'businessName',
+             'status', 'statusReason', 'licenses', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+           ]);
+
+      allow update: if canStaffBusinessRegistry()
+        && request.resource.data.registrationNumber == resource.data.registrationNumber
+        && request.resource.data.directoryListingId == resource.data.directoryListingId
+        && request.resource.data.ownerUserId == resource.data.ownerUserId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.status in ['pending', 'active', 'suspended', 'closed']
+        && (
+          !(request.resource.data.status in ['suspended', 'closed'])
+          || isNonEmptyString(request.resource.data.statusReason)
+        )
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'registrationNumber', 'directoryListingId', 'ownerUserId', 'businessName',
+             'status', 'statusReason', 'licenses', 'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+           ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- publicBusinessRegistryVerifications ----------
+    // Public-safe mirror, same pattern as publicLicenseVerifications —
+    // never exposes owner identity, address, or contact info, only
+    // registration status. Written in lockstep with businessRegistry.
+    match /publicBusinessRegistryVerifications/{registrationNumber} {
+      allow read: if true;
+
+      allow create: if canStaffBusinessRegistry()
+        && request.resource.data.registrationNumber == registrationNumber
+        && isNonEmptyString(request.resource.data.businessName)
+        && request.resource.data.status in ['pending', 'active']
+        && request.resource.data.keys().hasOnly(['registrationNumber', 'businessName', 'status']);
+
+      allow update: if canStaffBusinessRegistry()
+        && request.resource.data.registrationNumber == resource.data.registrationNumber
+        && request.resource.data.status in ['pending', 'active', 'suspended', 'closed']
+        && request.resource.data.keys().hasOnly(['registrationNumber', 'businessName', 'status']);
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- vehicleRegistry ----------
+    // Doc ID = VIN — the one truly immutable identifier for a vehicle
+    // (unlike a plate number, which can change), so this is what
+    // guarantees no duplicate VIN can ever be registered. `plateNumber`
+    // uniqueness is enforced at the service layer (a pre-write query) —
+    // documented as best-effort/race-condition-possible, same class of
+    // limitation this codebase already accepts elsewhere for
+    // non-doc-ID uniqueness. ownerUserId CAN change via update (an
+    // ownership transfer) — deliberately not locked immutable like
+    // createdAt, but every legitimate transfer path
+    // (vehicleRegistryService.transferOwnership()) also writes a
+    // `transfers` subcollection entry and a registryAuditLogs event in the
+    // same client call, so the history is always reconstructable even
+    // though the rules themselves don't force atomicity across documents
+    // (same non-transactional convention driverLicenses issuance uses).
+    match /vehicleRegistry/{vin} {
+      allow read: if canStaffVehicleRegistry() || (isSignedIn() && resource.data.ownerUserId == request.auth.uid);
+
+      allow create: if canStaffVehicleRegistry()
+        && request.resource.data.vin == vin
+        && isNonEmptyString(request.resource.data.plateNumber)
+        && isNonEmptyString(request.resource.data.make)
+        && isNonEmptyString(request.resource.data.model)
+        && request.resource.data.year is int
+        && isNonEmptyString(request.resource.data.ownerUserId)
+        && isNonEmptyString(request.resource.data.ownerCitizenId)
+        && get(/databases/$(database)/documents/congoleseProfiles/$(request.resource.data.ownerUserId)).data.citizenId == request.resource.data.ownerCitizenId
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'vin', 'plateNumber', 'make', 'model', 'year', 'ownerUserId', 'ownerCitizenId',
+             'status', 'statusReason', 'insuranceStatus', 'inspectionStatus',
+             'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+           ]);
+
+      allow update: if canStaffVehicleRegistry()
+        && request.resource.data.vin == resource.data.vin
+        && request.resource.data.plateNumber == resource.data.plateNumber
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.status in ['active', 'suspended', 'transferred', 'archived']
+        && (
+          !(request.resource.data.status in ['suspended', 'archived'])
+          || isNonEmptyString(request.resource.data.statusReason)
+        )
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'vin', 'plateNumber', 'make', 'model', 'year', 'ownerUserId', 'ownerCitizenId',
+             'status', 'statusReason', 'insuranceStatus', 'inspectionStatus',
+             'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+           ]);
+
+      allow delete: if isAdmin();
+
+      // Append-only ownership history — never edited/deleted, same
+      // guarantee as every other audit-style subcollection in this file.
+      match /transfers/{transferId} {
+        allow read: if canStaffVehicleRegistry()
+          || (isSignedIn() && (resource.data.fromUserId == request.auth.uid || resource.data.toUserId == request.auth.uid));
+
+        allow create: if canStaffVehicleRegistry()
+          && isNonEmptyString(request.resource.data.toUserId)
+          && request.resource.data.transferredBy == request.auth.uid
+          && request.resource.data.transferredAt is timestamp
+          && request.resource.data.keys().hasOnly([
+               'fromUserId', 'toUserId', 'reason', 'transferredBy', 'transferredAt'
+             ]);
+
+        allow update, delete: if false;
+      }
+    }
+
+    // ---------- publicVehicleVerifications ----------
+    // Doc ID = plateNumber (what's actually visible on the vehicle, unlike
+    // the VIN). Public-safe mirror — status only, no VIN, no owner.
+    match /publicVehicleVerifications/{plateNumber} {
+      allow read: if true;
+
+      allow create: if canStaffVehicleRegistry()
+        && request.resource.data.plateNumber == plateNumber
+        && request.resource.data.status in ['active']
+        && request.resource.data.keys().hasOnly(['plateNumber', 'status']);
+
+      allow update: if canStaffVehicleRegistry()
+        && request.resource.data.plateNumber == resource.data.plateNumber
+        && request.resource.data.status in ['active', 'suspended', 'transferred', 'archived']
+        && request.resource.data.keys().hasOnly(['plateNumber', 'status']);
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- propertyRegistry ----------
+    // Doc ID = parcelId (the property's own natural unique identifier —
+    // same doc-ID-as-uniqueness-key pattern as the other three
+    // registries). NO public verification mirror at all — property is
+    // explicitly called out as sensitive/restricted in the spec, so unlike
+    // business/vehicle it gets no public-facing page whatsoever.
+    // Deliberately more restricted than every other registry: even
+    // isRegistryAdmin() does NOT grant access here (see
+    // canStaffPropertyRegistry() above) — only Super Admin or the specific
+    // Property Registry Officer. Owner read is scoped to citizen owners
+    // only for this pass (ownerType == 'citizen'); a business's own
+    // property holdings are visible to registry staff and the business
+    // owner via the Business Registry detail page instead of a second
+    // parallel citizen-read path here — documented scope reduction to
+    // avoid a nested cross-collection ownership lookup in this rule.
+    match /propertyRegistry/{parcelId} {
+      allow read: if canStaffPropertyRegistry()
+        || (isSignedIn() && resource.data.ownerType == 'citizen' && resource.data.ownerUserId == request.auth.uid);
+
+      allow create: if canStaffPropertyRegistry()
+        && request.resource.data.parcelId == parcelId
+        && isNonEmptyString(request.resource.data.province)
+        && isNonEmptyString(request.resource.data.territoryOrCity)
+        && isNonEmptyString(request.resource.data.titleInfo)
+        && request.resource.data.ownerType in ['citizen', 'business']
+        && (
+          (request.resource.data.ownerType == 'citizen' && isNonEmptyString(request.resource.data.ownerUserId))
+          || (request.resource.data.ownerType == 'business' && isNonEmptyString(request.resource.data.ownerBusinessRegistrationNumber))
+        )
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'parcelId', 'province', 'territoryOrCity', 'titleInfo', 'ownerType',
+             'ownerUserId', 'ownerBusinessRegistrationNumber', 'status', 'statusReason',
+             'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+           ]);
+
+      allow update: if canStaffPropertyRegistry()
+        && request.resource.data.parcelId == resource.data.parcelId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.ownerType in ['citizen', 'business']
+        // Same owner-type/owner-field consistency check as create — an
+        // ownership TRANSFER (which changes ownerType/ownerUserId/
+        // ownerBusinessRegistrationNumber together) still has to land in a
+        // valid state, not a half-updated one.
+        && (
+          (request.resource.data.ownerType == 'citizen' && isNonEmptyString(request.resource.data.ownerUserId))
+          || (request.resource.data.ownerType == 'business' && isNonEmptyString(request.resource.data.ownerBusinessRegistrationNumber))
+        )
+        && request.resource.data.status in ['active', 'transferred', 'disputed', 'archived']
+        && (
+          !(request.resource.data.status in ['disputed', 'archived'])
+          || isNonEmptyString(request.resource.data.statusReason)
+        )
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'parcelId', 'province', 'territoryOrCity', 'titleInfo', 'ownerType',
+             'ownerUserId', 'ownerBusinessRegistrationNumber', 'status', 'statusReason',
+             'createdAt', 'createdBy', 'updatedAt', 'updatedBy'
+           ]);
+
+      allow delete: if isAdmin();
+
+      match /transfers/{transferId} {
+        allow read: if canStaffPropertyRegistry();
+
+        allow create: if canStaffPropertyRegistry()
+          && request.resource.data.transferredBy == request.auth.uid
+          && request.resource.data.transferredAt is timestamp
+          && request.resource.data.keys().hasOnly([
+               'fromOwnerType', 'fromOwnerId', 'toOwnerType', 'toOwnerId',
+               'reason', 'transferredBy', 'transferredAt'
+             ]);
+
+        allow update, delete: if false;
+      }
+    }
+
+    // ---------- registryAuditLogs ----------
+    // Append-only trail spanning all 4 registries (Citizen/Business/
+    // Vehicle/Property), same shape/guarantees as the other audit log
+    // collections. Read access is scoped per registryType so a vehicle
+    // officer can't browse property audit history — same segregation the
+    // canStaff*Registry() helpers enforce on the records themselves.
+    // Read/create both use the canStaff*Registry() helpers directly
+    // (rather than isRegistryAdmin() OR'd in separately) SPECIFICALLY so
+    // property stays excluded from registry_admin here too — using a bare
+    // isRegistryAdmin() branch would have quietly let a registry_admin
+    // read/write property-type audit entries (parcel IDs, transfer
+    // details) even though canStaffPropertyRegistry() deliberately keeps
+    // them out of the property registry itself. Caught in review; this is
+    // the fixed version.
+    function canReadRegistryAuditType(registryType) {
+      return (registryType == 'citizen' && canStaffCitizenRegistry())
+        || (registryType == 'business' && canStaffBusinessRegistry())
+        || (registryType == 'vehicle' && canStaffVehicleRegistry())
+        || (registryType == 'property' && canStaffPropertyRegistry());
+    }
+
+    match /registryAuditLogs/{logId} {
+      allow read: if canReadRegistryAuditType(resource.data.registryType);
+
+      allow create: if isSignedIn()
+        && request.resource.data.actorId == request.auth.uid
+        && request.resource.data.registryType in ['citizen', 'business', 'vehicle', 'property']
+        && request.resource.data.type in [
+             'created', 'updated', 'suspended', 'revoked', 'ownership_transferred',
+             'viewed', 'admin_override', 'verification_performed'
+           ]
+        && isNonEmptyString(request.resource.data.recordId)
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'type', 'registryType', 'recordId', 'actorId', 'actorRole', 'message', 'createdAt'
+           ])
+        && canReadRegistryAuditType(request.resource.data.registryType);
 
       allow update, delete: if false;
     }
@@ -1073,13 +2064,23 @@ service cloud.firestore {
       allow read: if isSignedIn() && resource.data.to == request.auth.token.email;
 
       // Two ways a notification gets created:
-      //  - Admin actions (verification approve/reject, service application
-      //    review) — any `type`, no self-attribution required.
+      //  - Gov-staff or registry-staff actions (verification approve/
+      //    reject, service application review, appointment scheduling,
+      //    registry lifecycle events — admin, embassy officer/supervisor,
+      //    or any of the 5 registry roles) — any `type`, no
+      //    self-attribution required. Widened from isAdmin() to
+      //    isGovStaff() alongside the Embassy Portal's appointment
+      //    management, and to isAnyRegistryStaff() alongside the National
+      //    Registry Platform's lifecycle notifications (a registry officer
+      //    creating/suspending/transferring a record needs to be able to
+      //    notify the owner, same reasoning as gov staff).
       //  - A regular signed-in user, but only for the specific self-service
       //    types they can legitimately trigger themselves (a new message, a
-      //    new follower) and only attributed to their own uid — so a user
-      //    can't forge a notification claiming to be from someone else or
-      //    impersonate an admin-only notification type.
+      //    new follower, or their own client-computed "your driver's
+      //    license is expiring soon" reminder) and only attributed to their
+      //    own uid — so a user can't forge a notification claiming to be
+      //    from someone else or impersonate a gov-staff-only notification
+      //    type.
       // Either way: to/message are required, and it always starts unread
       // regardless of what's sent.
       allow create: if isNonEmptyString(request.resource.data.to)
@@ -1088,14 +2089,29 @@ service cloud.firestore {
         && request.resource.data.createdAt is timestamp
         && request.resource.data.keys().hasOnly(['to', 'from', 'fromUserId', 'type', 'message', 'relatedRoute', 'read', 'createdAt'])
         && (
-          isAdmin()
+          isGovStaff()
+          || isAnyRegistryStaff()
           || (
             isSignedIn()
             && request.resource.data.type in [
                  'New Message', 'New Follower', 'Job Application Update',
-                 'RSVP Confirmed', 'Event Updated', 'Event Cancelled'
+                 'RSVP Confirmed', 'Event Updated', 'Event Cancelled',
+                 'License Expiration Reminder', 'Document Expiration Reminder',
+                 'Application Submitted'
                ]
             && request.resource.data.fromUserId == request.auth.uid
+            // The self-only types above (expiration reminders, submission
+            // receipts) are a citizen notifying THEMSELVES — there's no
+            // legitimate "notify someone else" case for them the way New
+            // Message/New Follower/RSVP have, so `to` is pinned to the
+            // caller's own email. This closes what would otherwise be a
+            // spam vector: without it, any signed-in user could address a
+            // fabricated "Application Submitted"/expiration-reminder
+            // notification to any OTHER user's inbox.
+            && (
+              !(request.resource.data.type in ['License Expiration Reminder', 'Document Expiration Reminder', 'Application Submitted'])
+              || request.resource.data.to == request.auth.token.email
+            )
           )
         );
 
@@ -1423,6 +2439,342 @@ service cloud.firestore {
 
       allow update: if false;
       allow delete: if false;
+    }
+
+    // ---------- Health Platform V1 ----------
+    // Reuses the existing ministryCode/ministryRole axis — 'health' is
+    // already a seeded ministry, so hospital/doctor registry management is
+    // just isMinistryStaffOf('health')/isMinistryAdminOf('health'), no new
+    // role infrastructure needed.
+    function isValidFacilityType() {
+      return request.resource.data.facilityType in [
+        'public_hospital', 'private_hospital', 'clinic', 'health_center', 'specialized_center'
+      ];
+    }
+
+    function isValidProfessionType() {
+      return request.resource.data.professionType in ['doctor', 'nurse', 'pharmacist', 'dentist', 'lab_staff'];
+    }
+
+    match /hospitals/{facilityId} {
+      allow read: if resource.data.status == 'active' || isMinistryStaffOf('health') || isAdmin();
+
+      allow create: if (isMinistryStaffOf('health') || isAdmin())
+        && isNonEmptyString(request.resource.data.name)
+        && isValidFacilityType()
+        && isNonEmptyString(request.resource.data.province)
+        && isNonEmptyString(request.resource.data.city)
+        && request.resource.data.emergencyAvailable is bool
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'name', 'facilityType', 'province', 'city', 'services', 'phone', 'email',
+             'address', 'operatingHours', 'emergencyAvailable', 'status',
+             'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (isMinistryStaffOf('health') || isAdmin())
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidFacilityType()
+        && request.resource.data.emergencyAvailable is bool
+        && request.resource.data.status in ['active', 'inactive']
+        && request.resource.data.keys().hasOnly([
+             'name', 'facilityType', 'province', 'city', 'services', 'phone', 'email',
+             'address', 'operatingHours', 'emergencyAvailable', 'status',
+             'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isMinistryAdminOf('health') || isAdmin();
+    }
+
+    match /healthProfessionals/{professionalId} {
+      allow read: if (resource.data.status == 'active' && resource.data.verificationStatus == 'verified')
+        || isMinistryStaffOf('health') || isAdmin();
+
+      allow create: if (isMinistryStaffOf('health') || isAdmin())
+        && isNonEmptyString(request.resource.data.name)
+        && isValidProfessionType()
+        && isNonEmptyString(request.resource.data.licenseNumber)
+        && request.resource.data.status in ['active', 'inactive']
+        && request.resource.data.verificationStatus == 'pending'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'name', 'professionType', 'licenseNumber', 'specialty', 'hospitalId',
+             'hospitalName', 'status', 'verificationStatus',
+             'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (isMinistryStaffOf('health') || isAdmin())
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidProfessionType()
+        && request.resource.data.status in ['active', 'inactive']
+        && request.resource.data.verificationStatus in ['pending', 'verified', 'rejected']
+        && request.resource.data.keys().hasOnly([
+             'name', 'professionType', 'licenseNumber', 'specialty', 'hospitalId',
+             'hospitalName', 'status', 'verificationStatus',
+             'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isMinistryAdminOf('health') || isAdmin();
+    }
+
+    // patientProfiles is strictly self + admin — never ministry staff, since
+    // no doctor-patient linkage exists in V1. Doc ID == the patient's own
+    // uid, same one-to-one pattern as congoleseProfiles.
+    match /patientProfiles/{patientId} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == patientId);
+
+      allow create: if isSignedIn() && request.auth.uid == patientId
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'bloodType', 'allergies', 'chronicConditions', 'emergencyContacts', 'updatedAt'
+           ])
+        && request.resource.data.emergencyContacts is list
+        && request.resource.data.emergencyContacts.size() <= 5;
+
+      allow update: if (isAdmin() || (isSignedIn() && request.auth.uid == patientId))
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'bloodType', 'allergies', 'chronicConditions', 'emergencyContacts', 'updatedAt'
+           ])
+        && request.resource.data.emergencyContacts is list
+        && request.resource.data.emergencyContacts.size() <= 5;
+
+      allow delete: if isAdmin() || (isSignedIn() && request.auth.uid == patientId);
+    }
+
+    // Append-only, same shape as crisisAuditLogs — logs Health Ministry
+    // staff actions on the registries, not patient record access.
+    match /healthAuditLogs/{logId} {
+      allow read: if isMinistryAdminOf('health') || isAdmin();
+
+      allow create: if (isMinistryStaffOf('health') || isAdmin())
+        && request.resource.data.adminId == request.auth.uid
+        && isNonEmptyString(request.resource.data.action)
+        && isNonEmptyString(request.resource.data.targetType)
+        && isNonEmptyString(request.resource.data.targetId)
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'action', 'targetType', 'targetId', 'adminId', 'adminEmail', 'details', 'createdAt'
+           ]);
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // ---------- Education Platform V1 ----------
+    // Same shape as Health Platform V1 — reuses the existing ministryCode/
+    // ministryRole axis ('education' is already a seeded ministry), no new
+    // role infrastructure needed.
+    function isValidSchoolType() {
+      return request.resource.data.schoolType in [
+        'public_school', 'private_school', 'university', 'college', 'technical_institute'
+      ];
+    }
+
+    match /schools/{schoolId} {
+      allow read: if resource.data.status == 'active' || isMinistryStaffOf('education') || isAdmin();
+
+      allow create: if (isMinistryStaffOf('education') || isAdmin())
+        && isNonEmptyString(request.resource.data.name)
+        && isValidSchoolType()
+        && isNonEmptyString(request.resource.data.province)
+        && isNonEmptyString(request.resource.data.city)
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'name', 'schoolType', 'province', 'city', 'address', 'principalName',
+             'phone', 'email', 'programs', 'status', 'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (isMinistryStaffOf('education') || isAdmin())
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidSchoolType()
+        && request.resource.data.status in ['active', 'inactive']
+        && request.resource.data.keys().hasOnly([
+             'name', 'schoolType', 'province', 'city', 'address', 'principalName',
+             'phone', 'email', 'programs', 'status', 'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isMinistryAdminOf('education') || isAdmin();
+    }
+
+    // studentProfiles is strictly self + admin — never ministry/school
+    // staff, since no school-student enrollment linkage exists in V1 (same
+    // reasoning as patientProfiles: many students are minors, so this
+    // stays as private as possible). Doc ID == the student's own uid.
+    match /studentProfiles/{studentId} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == studentId);
+
+      allow create: if isSignedIn() && request.auth.uid == studentId
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'schoolId', 'schoolName', 'gradeLevel', 'guardianName', 'guardianContact', 'updatedAt'
+           ]);
+
+      allow update: if (isAdmin() || (isSignedIn() && request.auth.uid == studentId))
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'schoolId', 'schoolName', 'gradeLevel', 'guardianName', 'guardianContact', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin() || (isSignedIn() && request.auth.uid == studentId);
+    }
+
+    // Append-only, same shape as healthAuditLogs — logs Education Ministry
+    // staff actions on the school registry, not student record access.
+    match /educationAuditLogs/{logId} {
+      allow read: if isMinistryAdminOf('education') || isAdmin();
+
+      allow create: if (isMinistryStaffOf('education') || isAdmin())
+        && request.resource.data.adminId == request.auth.uid
+        && isNonEmptyString(request.resource.data.action)
+        && isNonEmptyString(request.resource.data.targetType)
+        && isNonEmptyString(request.resource.data.targetId)
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'action', 'targetType', 'targetId', 'adminId', 'adminEmail', 'details', 'createdAt'
+           ]);
+
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // ---------- Health Platform V2: Medical Appointments ----------
+    // Deliberately a NEW collection, not a reuse of the existing
+    // `appointments` collection (that one is Embassy-domain, staff-
+    // scheduled with no citizen self-service booking — wrong shape here).
+    match /medicalAppointments/{appointmentId} {
+      allow read: if isAdmin()
+        || isMinistryStaffOf('health')
+        || (isSignedIn() && resource.data.citizenUserId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.citizenUserId == request.auth.uid
+        && isNonEmptyString(request.resource.data.hospitalId)
+        && isNonEmptyString(request.resource.data.hospitalName)
+        && isNonEmptyString(request.resource.data.reason)
+        && isNonEmptyString(request.resource.data.preferredDate)
+        && request.resource.data.status == 'requested'
+        && request.resource.data.staffNotes == ''
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'citizenUserId', 'hospitalId', 'hospitalName', 'professionalId', 'professionalName',
+             'reason', 'preferredDate', 'preferredTime', 'status', 'staffNotes',
+             'createdAt', 'updatedAt'
+           ]);
+
+      // Shared invariants first: ownership, hospital, and creation time
+      // never change on update, by anyone. Then exactly one of two actors:
+      //  - the citizen, but ONLY to cancel their own still-pending/
+      //    confirmed appointment — no other field, no other status;
+      //  - health ministry staff (or admin), who can move the appointment
+      //    through the rest of its lifecycle and adjust the schedule/notes.
+      allow update: if request.resource.data.citizenUserId == resource.data.citizenUserId
+        && request.resource.data.hospitalId == resource.data.hospitalId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.status in ['requested', 'confirmed', 'rescheduled', 'cancelled', 'completed', 'no_show']
+        && request.resource.data.keys().hasOnly([
+             'citizenUserId', 'hospitalId', 'hospitalName', 'professionalId', 'professionalName',
+             'reason', 'preferredDate', 'preferredTime', 'status', 'staffNotes',
+             'createdAt', 'updatedAt'
+           ])
+        && (
+          (
+            isSignedIn() && resource.data.citizenUserId == request.auth.uid
+            && resource.data.status in ['requested', 'confirmed']
+            && request.resource.data.status == 'cancelled'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          || isMinistryStaffOf('health')
+          || isAdmin()
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Education Platform V2: Course Registration ----------
+    match /courses/{courseId} {
+      allow read: if resource.data.status == 'active' || isMinistryStaffOf('education') || isAdmin();
+
+      allow create: if (isMinistryStaffOf('education') || isAdmin())
+        && isNonEmptyString(request.resource.data.name)
+        && isNonEmptyString(request.resource.data.schoolId)
+        && isNonEmptyString(request.resource.data.schoolName)
+        && request.resource.data.capacity is int
+        && request.resource.data.capacity >= 0
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'name', 'schoolId', 'schoolName', 'description', 'capacity', 'status',
+             'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (isMinistryStaffOf('education') || isAdmin())
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.capacity is int
+        && request.resource.data.capacity >= 0
+        && request.resource.data.status in ['active', 'inactive']
+        && request.resource.data.keys().hasOnly([
+             'name', 'schoolId', 'schoolName', 'description', 'capacity', 'status',
+             'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isMinistryAdminOf('education') || isAdmin();
+    }
+
+    // Deterministic doc ID ({courseId}_{uid}) dedupes registration the same
+    // way businessReviews dedupes one-review-per-user — a student can't
+    // double-register for the same course.
+    match /courseRegistrations/{registrationId} {
+      allow read: if isAdmin()
+        || isMinistryStaffOf('education')
+        || (isSignedIn() && resource.data.studentUserId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && registrationId == request.resource.data.courseId + '_' + request.auth.uid
+        && request.resource.data.studentUserId == request.auth.uid
+        && isNonEmptyString(request.resource.data.courseName)
+        && isNonEmptyString(request.resource.data.schoolName)
+        && get(/databases/$(database)/documents/courses/$(request.resource.data.courseId)).data.status == 'active'
+        && request.resource.data.status == 'registered'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'studentUserId', 'courseId', 'courseName', 'schoolName', 'status', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if request.resource.data.studentUserId == resource.data.studentUserId
+        && request.resource.data.courseId == resource.data.courseId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.keys().hasOnly([
+             'studentUserId', 'courseId', 'courseName', 'schoolName', 'status', 'createdAt', 'updatedAt'
+           ])
+        && (
+          (
+            isSignedIn() && resource.data.studentUserId == request.auth.uid
+            && resource.data.status == 'registered'
+            && request.resource.data.status == 'dropped'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          || isMinistryStaffOf('education')
+          || isAdmin()
+        );
+
+      allow delete: if isAdmin();
     }
   }
 }

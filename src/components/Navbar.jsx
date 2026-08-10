@@ -3,6 +3,9 @@ import { Link, useNavigate } from "react-router-dom";
 import { onAuthStateChanged, signOut } from "firebase/auth";
 import { auth } from "../firebase";
 import useIsAdmin from "../hooks/useIsAdmin";
+import useUserRole from "../hooks/useUserRole";
+import useMinistryRole from "../hooks/useMinistryRole";
+import useRegistryRole from "../hooks/useRegistryRole";
 import useNotifications from "../hooks/useNotifications";
 
 function NavGroup({ label, id, openGroup, setOpenGroup, children }) {
@@ -33,6 +36,20 @@ function Navbar() {
   const navigate = useNavigate();
   const [user, setUser] = useState(null);
   const { isAdmin } = useIsAdmin();
+  // useIsAdmin stays the source of truth for the "Admin" link (unchanged);
+  // this is only for the new "Embassy Portal" link so an embassy officer/
+  // supervisor who ISN'T a full admin has a way to reach /embassy —
+  // AdminDashboard's /admin hub stays isAdmin()-only.
+  const { isEmbassyOfficer, isEmbassySupervisor } = useUserRole();
+  // Same reasoning as the Embassy Portal link, for the Ministry Portal's
+  // separate, orthogonal role axis — a ministry staffer who isn't an admin
+  // needs a way to reach /ministry too.
+  const { isMinistryStaff } = useMinistryRole();
+  // Same reasoning again, for the National Registry Platform's THIRD
+  // orthogonal role axis (registryRole) — points to Universal Registry
+  // Search, the one entry point every registry role can reach regardless
+  // of which specific registry they staff.
+  const { isAnyRegistryStaff } = useRegistryRole();
   const { unreadCount } = useNotifications();
   const [menuOpen, setMenuOpen] = useState(false);
   const [openGroup, setOpenGroup] = useState(null);
@@ -100,12 +117,21 @@ function Navbar() {
           {user && <Link to="/crisis/report" onClick={closeMenu}>Report a Crisis</Link>}
           <Link to="/crisis/missing-persons" onClick={closeMenu}>Missing Persons</Link>
           <Link to="/crisis/resources" onClick={closeMenu}>Emergency Resources</Link>
+          <Link to="/health" onClick={closeMenu}>Health Platform</Link>
+          {user && <Link to="/patient-portal" onClick={closeMenu}>My Health Profile</Link>}
+          {user && <Link to="/health/appointments" onClick={closeMenu}>Medical Appointments</Link>}
+          <Link to="/education" onClick={closeMenu}>Education Platform</Link>
+          {user && <Link to="/student-portal" onClick={closeMenu}>My Student Profile</Link>}
+          {user && <Link to="/education/courses" onClick={closeMenu}>Course Registration</Link>}
         </NavGroup>
 
         <NavGroup label="Government Services" id="government" openGroup={openGroup} setOpenGroup={setOpenGroup}>
+          {user && <Link to="/government/dashboard" onClick={closeMenu}>My Dashboard</Link>}
           <Link to="/government/services" onClick={closeMenu}>Request a Service</Link>
           {user && <Link to="/government/applications" onClick={closeMenu}>My Applications</Link>}
+          {user && <Link to="/government/wallet" onClick={closeMenu}>Document Wallet</Link>}
           <Link to="/government-dashboard" onClick={closeMenu}>National Statistics</Link>
+          <Link to="/announcements" onClick={closeMenu}>Government Announcements</Link>
         </NavGroup>
 
         {user && (
@@ -118,6 +144,15 @@ function Navbar() {
 
         {isAdmin && (
           <Link to="/admin" onClick={closeMenu}>Admin</Link>
+        )}
+        {!isAdmin && (isEmbassyOfficer || isEmbassySupervisor) && (
+          <Link to="/embassy" onClick={closeMenu}>Embassy Portal</Link>
+        )}
+        {!isAdmin && isMinistryStaff && (
+          <Link to="/ministry" onClick={closeMenu}>Ministry Portal</Link>
+        )}
+        {!isAdmin && isAnyRegistryStaff && (
+          <Link to="/registry/search" onClick={closeMenu}>Registry Search</Link>
         )}
 
         {user ? (
