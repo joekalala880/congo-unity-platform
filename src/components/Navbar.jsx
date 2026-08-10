@@ -123,6 +123,7 @@ function Navbar() {
           <Link to="/education" onClick={closeMenu}>Education Platform</Link>
           {user && <Link to="/student-portal" onClick={closeMenu}>My Student Profile</Link>}
           {user && <Link to="/education/courses" onClick={closeMenu}>Course Registration</Link>}
+          {user && <Link to="/teacher-portal" onClick={closeMenu}>Teacher Portal</Link>}
         </NavGroup>
 
         <NavGroup label="Government Services" id="government" openGroup={openGroup} setOpenGroup={setOpenGroup}>

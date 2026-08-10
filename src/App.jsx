@@ -152,6 +152,8 @@ import MedicalAppointments from "./pages/MedicalAppointments";
 import AdminMedicalAppointments from "./pages/AdminMedicalAppointments";
 import CourseRegistration from "./pages/CourseRegistration";
 import AdminCourses from "./pages/AdminCourses";
+import TeacherPortal from "./pages/TeacherPortal";
+import EducationMinistryDashboard from "./pages/EducationMinistryDashboard";
 import GlobalSearch from "./pages/GlobalSearch";
 import JobDetails from "./pages/JobDetails";
 import BusinessDetails from "./pages/BusinessDetails";
@@ -740,6 +742,22 @@ function App() {
           element={
             <ProtectedMinistryStaff>
               <AdminCourses />
+            </ProtectedMinistryStaff>
+          }
+        />
+        <Route
+          path="/teacher-portal"
+          element={
+            <ProtectedRoute>
+              <TeacherPortal />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/education/dashboard"
+          element={
+            <ProtectedMinistryStaff>
+              <EducationMinistryDashboard />
             </ProtectedMinistryStaff>
           }
         />

@@ -77,6 +77,7 @@ function AdminDashboard() {
         <Link to="/admin/health/appointments">Medical Appointments</Link>
         <Link to="/admin/education/schools">School Registry</Link>
         <Link to="/admin/education/courses">Course Registration</Link>
+        <Link to="/admin/education/dashboard">Education Ministry Dashboard</Link>
       </aside>
 
       <main className="admin-main">
