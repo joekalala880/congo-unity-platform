@@ -182,6 +182,7 @@ function BusinessOwnerPortal() {
         <Link to="/businesses/create"><button type="button">List a New Business</button></Link>
         <Link to="/create-job"><button type="button">Post a Job</button></Link>
         <Link to="/employer/jobs"><button type="button">Manage Job Postings</button></Link>
+        <Link to="/business-portal/analytics"><button type="button">Analytics</button></Link>
       </div>
 
       {loading ? (
