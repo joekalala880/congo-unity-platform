@@ -15,6 +15,7 @@ import {
   submitReview,
 } from "../services/businessReviewsService";
 import { BUSINESS_REPORT_REASONS } from "../services/businessTypes";
+import { recordView } from "../services/contentViewsService";
 import "./BusinessDetails.css";
 
 function formatDate(value) {
@@ -101,6 +102,13 @@ function BusinessDetails() {
       await loadAll();
     })();
   }, [loadAll, user]);
+
+  // Best-effort view counter (Business/Economy Platform V6.0 Phase 14) —
+  // signed-in only, since the rule requires it; fires once per page load.
+  useEffect(() => {
+    if (!user || !id) return;
+    recordView("businesses", id);
+  }, [user, id]);
 
   const toggleSave = async () => {
     if (!user) {

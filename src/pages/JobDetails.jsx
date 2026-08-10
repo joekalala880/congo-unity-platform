@@ -8,6 +8,7 @@ import { getJob } from "../services/jobsService";
 import { applyToJob, getMyApplicationForJob } from "../services/jobApplicationsService";
 import { APPLICATION_STATUS_LABELS, JOB_REPORT_REASONS, applicationStatusBadgeSuffix } from "../services/jobTypes";
 import { reportUser } from "../services/messagingSafetyService";
+import { recordView } from "../services/contentViewsService";
 import "./JobDetails.css";
 
 function JobDetails() {
@@ -31,6 +32,13 @@ function JobDetails() {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => setUser(currentUser));
     return () => unsubscribe();
   }, []);
+
+  // Best-effort view counter (Business/Economy Platform V6.0 Phase 14) —
+  // signed-in only, since the rule requires it; fires once per page load.
+  useEffect(() => {
+    if (!user || !id) return;
+    recordView("jobs", id);
+  }, [user, id]);
 
   useEffect(() => {
     (async () => {
