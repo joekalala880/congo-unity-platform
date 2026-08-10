@@ -3432,5 +3432,62 @@ service cloud.firestore {
 
       allow delete: if false;
     }
+
+    // ---------- Business/Economy Platform V6.0 Phase 9: Agriculture Business Hub ----------
+    // Deliberately does NOT duplicate produce/equipment listings — those
+    // already live in marketplaceListings (category 'agriculture', Phase
+    // 8). This phase only adds what's genuinely new: a self-registered
+    // farmer/cooperative/buyer/supplier directory (doc ID == uid, same
+    // shape as mentors) and admin-managed agricultural opportunities
+    // (contract farming, grants, training — same shape as
+    // startupOpportunities).
+    match /agricultureProfiles/{profileId} {
+      allow read: if resource.data.status == 'active' || isAdmin() || (isSignedIn() && request.auth.uid == profileId);
+
+      allow create: if isSignedIn() && request.auth.uid == profileId
+        && isNonEmptyString(request.resource.data.name)
+        && request.resource.data.role in ['farmer', 'cooperative', 'buyer', 'supplier']
+        && isNonEmptyString(request.resource.data.contactMethod)
+        && request.resource.data.status == 'active'
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'name', 'role', 'description', 'produceOrServices', 'province', 'contactMethod', 'status', 'updatedAt'
+           ]);
+
+      allow update: if (isAdmin() || (isSignedIn() && request.auth.uid == profileId))
+        && request.resource.data.role in ['farmer', 'cooperative', 'buyer', 'supplier']
+        && request.resource.data.status in ['active', 'inactive']
+        && request.resource.data.keys().hasOnly([
+             'name', 'role', 'description', 'produceOrServices', 'province', 'contactMethod', 'status', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin() || (isSignedIn() && request.auth.uid == profileId);
+    }
+
+    match /agriculturalOpportunities/{opportunityId} {
+      allow read: if resource.data.status == 'active' || isAdmin();
+
+      allow create: if isAdmin()
+        && isNonEmptyString(request.resource.data.name)
+        && request.resource.data.opportunityType in ['contract_farming', 'grant', 'training', 'equipment_financing']
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'opportunityType', 'name', 'description', 'organization', 'province',
+             'applicationUrl', 'status', 'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if isAdmin()
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.opportunityType in ['contract_farming', 'grant', 'training', 'equipment_financing']
+        && request.resource.data.status in ['active', 'inactive']
+        && request.resource.data.keys().hasOnly([
+             'opportunityType', 'name', 'description', 'organization', 'province',
+             'applicationUrl', 'status', 'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin();
+    }
   }
 }
