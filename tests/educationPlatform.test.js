@@ -35,6 +35,12 @@ const OTHER_MINISTRY_STAFF_EMAIL = "healthstaffx@example.com";
 const SUPER_ADMIN_UID = "edu-super-admin-1";
 const SUPER_ADMIN_EMAIL = "superadmin@example.com";
 
+const TEACHER_UID = "edu-teacher-1";
+const TEACHER_EMAIL = "teacher@example.com";
+
+const TEACHER2_UID = "edu-teacher-2";
+const TEACHER2_EMAIL = "teacher2@example.com";
+
 beforeAll(async () => {
   testEnv = await initializeTestEnvironment({
     projectId: "congo-unity-test-education",
@@ -79,6 +85,12 @@ beforeEach(async () => {
     await setDoc(doc(db, "congoleseProfiles", SUPER_ADMIN_UID), {
       userId: SUPER_ADMIN_UID, email: SUPER_ADMIN_EMAIL, role: "admin", status: "verified",
     });
+    await setDoc(doc(db, "congoleseProfiles", TEACHER_UID), {
+      userId: TEACHER_UID, email: TEACHER_EMAIL, firstName: "Amina", lastName: "Teacher", role: "citizen", status: "verified",
+    });
+    await setDoc(doc(db, "congoleseProfiles", TEACHER2_UID), {
+      userId: TEACHER2_UID, email: TEACHER2_EMAIL, firstName: "Paul", lastName: "Teacher2", role: "citizen", status: "verified",
+    });
   });
 });
 
@@ -89,6 +101,8 @@ function eduStaffDb() { return testEnv.authenticatedContext(EDU_STAFF_UID, { ema
 function eduAdminDb() { return testEnv.authenticatedContext(EDU_ADMIN_UID, { email: EDU_ADMIN_EMAIL }).firestore(); }
 function otherMinistryStaffDb() { return testEnv.authenticatedContext(OTHER_MINISTRY_STAFF_UID, { email: OTHER_MINISTRY_STAFF_EMAIL }).firestore(); }
 function superAdminDb() { return testEnv.authenticatedContext(SUPER_ADMIN_UID, { email: SUPER_ADMIN_EMAIL }).firestore(); }
+function teacherDb() { return testEnv.authenticatedContext(TEACHER_UID, { email: TEACHER_EMAIL }).firestore(); }
+function teacher2Db() { return testEnv.authenticatedContext(TEACHER2_UID, { email: TEACHER2_EMAIL }).firestore(); }
 function anonDb() { return testEnv.unauthenticatedContext().firestore(); }
 
 // ---------- studentProfiles ----------
@@ -305,5 +319,152 @@ describe("educationAuditLogs — append-only, education-ministry-scoped", () => 
     });
     await assertFails(updateDoc(doc(superAdminDb(), "educationAuditLogs", logId), { details: "tampered" }));
     await assertFails(deleteDoc(doc(superAdminDb(), "educationAuditLogs", logId)));
+  });
+});
+
+// ---------- teacherAssignments & courseAnnouncements (V5.0 V1) ----------
+
+describe("teacherAssignments — data-driven teacher role, scoped to one course at a time", () => {
+  let courseId;
+  let course2Id;
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const ref = await addDoc(collection(context.firestore(), "courses"), {
+        name: "Intro to Biology", schoolId: "s1", schoolName: "Test School",
+        description: "", capacity: 30, status: "active",
+        createdBy: EDU_STAFF_UID, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+      courseId = ref.id;
+      const ref2 = await addDoc(collection(context.firestore(), "courses"), {
+        name: "Intro to Chemistry", schoolId: "s1", schoolName: "Test School",
+        description: "", capacity: 30, status: "active",
+        createdBy: EDU_STAFF_UID, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+      course2Id = ref2.id;
+    });
+  });
+
+  function assignmentPayload(overrides = {}) {
+    return {
+      teacherUserId: TEACHER_UID, teacherName: "Amina Teacher", courseId, courseName: "Intro to Biology",
+      schoolId: "s1", schoolName: "Test School", status: "active",
+      createdBy: EDU_STAFF_UID, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+
+  it("education ministry staff assigns a teacher using the {courseId}_{teacherUserId} doc id", async () => {
+    await assertSucceeds(setDoc(doc(eduStaffDb(), "teacherAssignments", `${courseId}_${TEACHER_UID}`), assignmentPayload()));
+  });
+
+  it("a stranger cannot assign themselves as a teacher", async () => {
+    await assertFails(
+      setDoc(doc(strangerDb(), "teacherAssignments", `${courseId}_${STRANGER_UID}`), assignmentPayload({ teacherUserId: STRANGER_UID, createdBy: STRANGER_UID }))
+    );
+  });
+
+  it("a teacher can read their own assignment; a different teacher cannot", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "teacherAssignments", `${courseId}_${TEACHER_UID}`), assignmentPayload());
+    });
+    await assertSucceeds(getDoc(doc(teacherDb(), "teacherAssignments", `${courseId}_${TEACHER_UID}`)));
+    await assertFails(getDoc(doc(teacher2Db(), "teacherAssignments", `${courseId}_${TEACHER_UID}`)));
+  });
+
+  it("only education ministry staff/admin can deactivate an assignment — the teacher cannot self-modify it", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "teacherAssignments", `${courseId}_${TEACHER_UID}`), assignmentPayload());
+    });
+    await assertFails(updateDoc(doc(teacherDb(), "teacherAssignments", `${courseId}_${TEACHER_UID}`), { status: "inactive", updatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(eduStaffDb(), "teacherAssignments", `${courseId}_${TEACHER_UID}`), { status: "inactive", updatedAt: serverTimestamp() }));
+  });
+
+  it("a teacher assigned to course A can read course A's roster, but not course B's", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "teacherAssignments", `${courseId}_${TEACHER_UID}`), assignmentPayload());
+      await setDoc(doc(context.firestore(), "courseRegistrations", `${courseId}_${STUDENT_UID}`), {
+        studentUserId: STUDENT_UID, courseId, courseName: "Intro to Biology", schoolName: "Test School",
+        status: "registered", createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+      await setDoc(doc(context.firestore(), "courseRegistrations", `${course2Id}_${STUDENT_UID}`), {
+        studentUserId: STUDENT_UID, courseId: course2Id, courseName: "Intro to Chemistry", schoolName: "Test School",
+        status: "registered", createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+    });
+    await assertSucceeds(getDoc(doc(teacherDb(), "courseRegistrations", `${courseId}_${STUDENT_UID}`)));
+    await assertFails(getDoc(doc(teacherDb(), "courseRegistrations", `${course2Id}_${STUDENT_UID}`)));
+  });
+
+  it("an inactive (unassigned) teacher can no longer read the course roster", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "teacherAssignments", `${courseId}_${TEACHER_UID}`), assignmentPayload({ status: "inactive" }));
+      await setDoc(doc(context.firestore(), "courseRegistrations", `${courseId}_${STUDENT_UID}`), {
+        studentUserId: STUDENT_UID, courseId, courseName: "Intro to Biology", schoolName: "Test School",
+        status: "registered", createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+    });
+    await assertFails(getDoc(doc(teacherDb(), "courseRegistrations", `${courseId}_${STUDENT_UID}`)));
+  });
+});
+
+describe("courseAnnouncements — only the assigned teacher (or ministry) can post", () => {
+  let courseId;
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const ref = await addDoc(collection(context.firestore(), "courses"), {
+        name: "Intro to Biology", schoolId: "s1", schoolName: "Test School",
+        description: "", capacity: 30, status: "active",
+        createdBy: EDU_STAFF_UID, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+      courseId = ref.id;
+      await setDoc(doc(context.firestore(), "teacherAssignments", `${courseId}_${TEACHER_UID}`), {
+        teacherUserId: TEACHER_UID, teacherName: "Amina Teacher", courseId, courseName: "Intro to Biology",
+        schoolId: "s1", schoolName: "Test School", status: "active",
+        createdBy: EDU_STAFF_UID, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+    });
+  });
+
+  function announcementPayload(overrides = {}) {
+    return {
+      teacherUserId: TEACHER_UID, teacherName: "Amina Teacher", courseId, courseName: "Intro to Biology",
+      title: "Quiz next week", message: "Please review chapters 1-3.", createdAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+
+  it("the assigned teacher can post an announcement; an unassigned teacher cannot", async () => {
+    await assertSucceeds(addDoc(collection(teacherDb(), "courseAnnouncements"), announcementPayload()));
+    await assertFails(addDoc(collection(teacher2Db(), "courseAnnouncements"), announcementPayload({ teacherUserId: TEACHER2_UID })));
+  });
+
+  it("announcements are publicly readable", async () => {
+    let announcementId;
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const ref = await addDoc(collection(context.firestore(), "courseAnnouncements"), announcementPayload());
+      announcementId = ref.id;
+    });
+    await assertSucceeds(getDoc(doc(anonDb(), "courseAnnouncements", announcementId)));
+  });
+
+  it("the posting teacher can delete their own announcement; a stranger cannot", async () => {
+    let announcementId;
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const ref = await addDoc(collection(context.firestore(), "courseAnnouncements"), announcementPayload());
+      announcementId = ref.id;
+    });
+    await assertFails(deleteDoc(doc(strangerDb(), "courseAnnouncements", announcementId)));
+    await assertSucceeds(deleteDoc(doc(teacherDb(), "courseAnnouncements", announcementId)));
+  });
+
+  it("education ministry staff can moderate (delete) any announcement", async () => {
+    let announcementId;
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const ref = await addDoc(collection(context.firestore(), "courseAnnouncements"), announcementPayload());
+      announcementId = ref.id;
+    });
+    await assertSucceeds(deleteDoc(doc(eduStaffDb(), "courseAnnouncements", announcementId)));
   });
 });
