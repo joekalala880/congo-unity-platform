@@ -49,6 +49,17 @@ export async function applyToJob(user, job, fields) {
     updatedAt: serverTimestamp(),
   });
 
+  if (job.employerEmail) {
+    await createNotification({
+      to: job.employerEmail,
+      from: fields.applicantFullName || user.email,
+      fromUserId: user.uid,
+      type: "New Applicant Received",
+      message: `${fields.applicantFullName || "A candidate"} applied to "${job.title || "your job posting"}".`,
+      relatedRoute: `/employer/jobs/${job.id}/applicants`,
+    });
+  }
+
   return applicationId;
 }
 
