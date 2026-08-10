@@ -3557,5 +3557,41 @@ service cloud.firestore {
 
       allow delete: if isAdmin();
     }
+
+    // ---------- Business/Economy Platform V6.0 Phase 13: Fraud & Moderation ----------
+    // "Fake businesses" already has a dedicated moderation flow
+    // (businessReports, Phase 1 — untouched). "Scam jobs" already has one
+    // too (jobReports, pre-existing — untouched). "Abusive employers"
+    // reuses userReports (Phase 12 — a user reporting another user). This
+    // collection covers what's still missing: fraudulent investment
+    // opportunities, misleading marketplace listings, and fake startups —
+    // one generic owner-submits/admin-reviews shape, parameterized by
+    // targetType/targetId, rather than three more near-identical collections.
+    match /contentReports/{reportId} {
+      allow read: if isAdmin() || (isSignedIn() && resource.data.reporterUserId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.reporterUserId == request.auth.uid
+        && request.resource.data.targetType in ['investmentOpportunity', 'marketplaceListing', 'startup']
+        && isNonEmptyString(request.resource.data.targetId)
+        && isNonEmptyString(request.resource.data.targetTitle)
+        && isNonEmptyString(request.resource.data.reason)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'reporterUserId', 'targetType', 'targetId', 'targetTitle', 'reason', 'status', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if isAdmin()
+        && request.resource.data.reporterUserId == resource.data.reporterUserId
+        && request.resource.data.targetType == resource.data.targetType
+        && request.resource.data.targetId == resource.data.targetId
+        && request.resource.data.reason == resource.data.reason
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.status in ['pending', 'reviewed', 'dismissed', 'actioned']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isAdmin();
+    }
   }
 }
