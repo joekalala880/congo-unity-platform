@@ -157,6 +157,7 @@ import EducationMinistryDashboard from "./pages/EducationMinistryDashboard";
 import CandidateProfile from "./pages/CandidateProfile";
 import BusinessOwnerPortal from "./pages/BusinessOwnerPortal";
 import CommerceMinistryDashboard from "./pages/CommerceMinistryDashboard";
+import AdminBusinessLicenses from "./pages/AdminBusinessLicenses";
 import GlobalSearch from "./pages/GlobalSearch";
 import JobDetails from "./pages/JobDetails";
 import BusinessDetails from "./pages/BusinessDetails";
@@ -786,6 +787,14 @@ function App() {
             <ProtectedMinistryStaff>
               <CommerceMinistryDashboard />
             </ProtectedMinistryStaff>
+          }
+        />
+        <Route
+          path="/admin/business-licenses"
+          element={
+            <ProtectedRoute>
+              <AdminBusinessLicenses />
+            </ProtectedRoute>
           }
         />
         <Route path="/success-stories" element={<SuccessStories />} />
