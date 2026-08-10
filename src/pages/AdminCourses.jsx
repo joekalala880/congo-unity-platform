@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
 import { onAuthStateChanged } from "firebase/auth";
-import { auth } from "../firebase";
+import { collection, getDocs } from "firebase/firestore";
+import { auth, db } from "../firebase";
 import useMinistryRole from "../hooks/useMinistryRole";
 import useUserRole from "../hooks/useUserRole";
 import { logEducationAdminAction } from "../services/educationAuditLogService";
 import { createCourse, listAllCourses, setCourseStatus, updateCourse } from "../services/coursesService";
 import { listActiveSchools } from "../services/schoolsService";
+import {
+  assignTeacherToCourse,
+  listAssignmentsForCourse,
+  setAssignmentStatus,
+} from "../services/teacherAssignmentsService";
 import "./CrisisForms.css";
 import "./AdminCrisis.css";
 
@@ -23,6 +29,12 @@ function AdminCourses() {
 
   const [fields, setFields] = useState(EMPTY_FIELDS);
   const [editingId, setEditingId] = useState(null);
+
+  const [expandedCourseId, setExpandedCourseId] = useState(null);
+  const [courseAssignments, setCourseAssignments] = useState([]);
+  const [teacherSearch, setTeacherSearch] = useState("");
+  const [teacherMatches, setTeacherMatches] = useState([]);
+  const [searchingTeacher, setSearchingTeacher] = useState(false);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => setStaff(user));
@@ -120,6 +132,82 @@ function AdminCourses() {
     }
   };
 
+  const openAssignments = async (course) => {
+    if (expandedCourseId === course.id) {
+      setExpandedCourseId(null);
+      return;
+    }
+    setExpandedCourseId(course.id);
+    setTeacherSearch("");
+    setTeacherMatches([]);
+    try {
+      const data = await listAssignmentsForCourse(course.id);
+      setCourseAssignments(data);
+    } catch (err) {
+      console.error("Failed to load teacher assignments:", err);
+      setError("Couldn't load teacher assignments for this course.");
+    }
+  };
+
+  const searchTeachers = async (e) => {
+    e.preventDefault();
+    if (!teacherSearch.trim()) return;
+    setSearchingTeacher(true);
+    setTeacherMatches([]);
+    try {
+      const snap = await getDocs(collection(db, "congoleseProfiles"));
+      const needle = teacherSearch.trim().toLowerCase();
+      const found = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .filter((p) =>
+          [p.email, p.firstName, p.lastName, p.citizenId]
+            .filter(Boolean)
+            .some((v) => v.toLowerCase().includes(needle))
+        )
+        .slice(0, 10);
+      setTeacherMatches(found);
+      if (found.length === 0) setError("No citizen matches that search.");
+    } catch (err) {
+      console.error("Failed to search citizens:", err);
+      setError("Search failed. Please try again.");
+    } finally {
+      setSearchingTeacher(false);
+    }
+  };
+
+  const assignTeacher = async (course, profile) => {
+    try {
+      const teacherName = profile.preferredName || [profile.firstName, profile.lastName].filter(Boolean).join(" ") || profile.email;
+      await assignTeacherToCourse(staff, { teacherUserId: profile.id, teacherName, course });
+      await logEducationAdminAction(staff, { action: "teacher_assigned", targetType: "course", targetId: course.id, details: teacherName });
+      setTeacherMatches([]);
+      setTeacherSearch("");
+      const data = await listAssignmentsForCourse(course.id);
+      setCourseAssignments(data);
+    } catch (err) {
+      console.error("Failed to assign teacher:", err);
+      setError("Couldn't assign this teacher. Please try again.");
+    }
+  };
+
+  const toggleAssignment = async (course, assignment) => {
+    try {
+      const newStatus = assignment.status === "active" ? "inactive" : "active";
+      await setAssignmentStatus(course.id, assignment.teacherUserId, newStatus);
+      await logEducationAdminAction(staff, {
+        action: newStatus === "active" ? "teacher_reactivated" : "teacher_unassigned",
+        targetType: "course",
+        targetId: course.id,
+        details: assignment.teacherName,
+      });
+      const data = await listAssignmentsForCourse(course.id);
+      setCourseAssignments(data);
+    } catch (err) {
+      console.error("Failed to update teacher assignment:", err);
+      setError("Couldn't update this assignment. Please try again.");
+    }
+  };
+
   if (ministryLoading) {
     return <section className="register-section"><p>Checking permissions…</p></section>;
   }
@@ -184,7 +272,44 @@ function AdminCourses() {
                 <button type="button" disabled={busyId === course.id} onClick={() => toggleActive(course)}>
                   {course.status === "active" ? "Deactivate" : "Activate"}
                 </button>
+                <button type="button" onClick={() => openAssignments(course)}>
+                  {expandedCourseId === course.id ? "Hide Teachers" : "Manage Teachers"}
+                </button>
               </div>
+
+              {expandedCourseId === course.id && (
+                <div>
+                  {courseAssignments.length === 0 ? (
+                    <p className="admcrisis-empty">No teacher assigned yet.</p>
+                  ) : (
+                    courseAssignments.map((assignment) => (
+                      <div className="admcrisis-row-inline" key={assignment.id}>
+                        <span>{assignment.teacherName} — {assignment.status === "active" ? "Active" : "Inactive"}</span>
+                        <button type="button" onClick={() => toggleAssignment(course, assignment)}>
+                          {assignment.status === "active" ? "Unassign" : "Reactivate"}
+                        </button>
+                      </div>
+                    ))
+                  )}
+
+                  <form className="admcrisis-row-actions" onSubmit={searchTeachers}>
+                    <input
+                      type="text"
+                      placeholder="Search by name, email, or citizen ID…"
+                      value={teacherSearch}
+                      onChange={(e) => setTeacherSearch(e.target.value)}
+                    />
+                    <button type="submit" disabled={searchingTeacher}>{searchingTeacher ? "Searching…" : "Search"}</button>
+                  </form>
+
+                  {teacherMatches.map((profile) => (
+                    <div className="admcrisis-row-inline" key={profile.id}>
+                      <span>{[profile.firstName, profile.lastName].filter(Boolean).join(" ") || profile.email}</span>
+                      <button type="button" onClick={() => assignTeacher(course, profile)}>Assign as Teacher</button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           ))}
         </div>
