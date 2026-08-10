@@ -1724,7 +1724,13 @@ service cloud.firestore {
     // display, the same "small denormalized display field" tradeoff
     // driverLicenses.holderFullName already makes elsewhere in this file.
     match /businessRegistry/{registrationNumber} {
-      allow read: if canStaffBusinessRegistry() || (isSignedIn() && resource.data.ownerUserId == request.auth.uid);
+      // Widened for the Ministry of Commerce Dashboard (Business/Economy
+      // Platform V6.0) — read-only, so this doesn't touch who can actually
+      // create/verify/suspend a registration (still canStaffBusinessRegistry()
+      // only, the National Registry Platform's own role axis, untouched).
+      allow read: if canStaffBusinessRegistry()
+        || isMinistryStaffOf('commerce')
+        || (isSignedIn() && resource.data.ownerUserId == request.auth.uid);
 
       // The linked directory listing must exist and actually belong to
       // the same owner being registered — prevents registering a business
@@ -2856,6 +2862,33 @@ service cloud.firestore {
 
       allow delete: if isMinistryStaffOf('education') || isAdmin()
         || (isSignedIn() && resource.data.teacherUserId == request.auth.uid);
+    }
+
+    // ---------- Business/Economy Platform V6.0 V1: Candidate Profile ----------
+    // Strictly self + admin — same reasoning as patientProfiles/
+    // studentProfiles: "sensitive information should not automatically
+    // become public" is explicit in the spec. Not linked to jobApplications
+    // in V1 — an employer reviewing an application still only sees what the
+    // applicant put directly on that application (resume/cover letter),
+    // never this profile.
+    match /candidateProfiles/{candidateId} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == candidateId);
+
+      allow create: if isSignedIn() && request.auth.uid == candidateId
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'headline', 'summary', 'skills', 'experience', 'education', 'languages',
+             'certifications', 'portfolioUrl', 'githubUrl', 'linkedinUrl', 'resumeUrl', 'updatedAt'
+           ]);
+
+      allow update: if (isAdmin() || (isSignedIn() && request.auth.uid == candidateId))
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'headline', 'summary', 'skills', 'experience', 'education', 'languages',
+             'certifications', 'portfolioUrl', 'githubUrl', 'linkedinUrl', 'resumeUrl', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin() || (isSignedIn() && request.auth.uid == candidateId);
     }
   }
 }

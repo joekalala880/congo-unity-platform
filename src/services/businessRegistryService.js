@@ -1,4 +1,4 @@
-import { collection, doc, getDoc, getDocs, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
 import { db } from "../firebase";
 import { getUserEmail, logRegistryAuditEvent, notifyRegistryOwner } from "./registryAuditService";
 
@@ -22,6 +22,14 @@ export async function getRegistration(registrationNumber) {
 
 export async function listRegistrations() {
   const snapshot = await getDocs(collection(db, COLLECTION));
+  return snapshot.docs.map((d) => ({ registrationNumber: d.id, ...d.data() }));
+}
+
+// Used by the Business Owner Portal (Business/Economy Platform V6.0) — the
+// existing owner-self read branch on businessRegistry already covers this,
+// no rules change needed.
+export async function listMyRegistrations(uid) {
+  const snapshot = await getDocs(query(collection(db, COLLECTION), where("ownerUserId", "==", uid)));
   return snapshot.docs.map((d) => ({ registrationNumber: d.id, ...d.data() }));
 }
 
