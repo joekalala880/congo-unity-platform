@@ -27,6 +27,8 @@ function GovernmentApplications() {
   const [applications, setApplications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -53,6 +55,12 @@ function GovernmentApplications() {
     return () => unsubscribe();
   }, []);
 
+  const filtered = applications.filter((app) => {
+    if (typeFilter !== "all" && app.serviceType !== typeFilter) return false;
+    if (statusFilter !== "all" && app.status !== statusFilter) return false;
+    return true;
+  });
+
   return (
     <section className="register-section">
       <div className="register-header">
@@ -68,6 +76,24 @@ function GovernmentApplications() {
         </Link>
       </div>
 
+      {!loading && user && applications.length > 0 && (
+        <div className="govapp-filters">
+          <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="Filter by service type">
+            <option value="all">All services</option>
+            {Object.entries(SERVICE_TYPES).map(([value, meta]) => (
+              <option key={value} value={value}>{meta.label}</option>
+            ))}
+          </select>
+
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} aria-label="Filter by status">
+            <option value="all">All statuses</option>
+            {Object.entries(STATUS_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </div>
+      )}
+
       {loading ? (
         <div className="govapp-list">
           <RowSkeleton />
@@ -79,9 +105,13 @@ function GovernmentApplications() {
         <div className="govapp-empty">
           <p>No applications yet.</p>
         </div>
+      ) : filtered.length === 0 ? (
+        <div className="govapp-empty">
+          <p>No applications match your filters.</p>
+        </div>
       ) : (
         <div className="govapp-list">
-          {applications.map((app) => (
+          {filtered.map((app) => (
             <Link to={`/government/applications/${app.id}`} className="govapp-row" key={app.id}>
               <div className="govapp-row-title">
                 <strong>{SERVICE_TYPES[app.serviceType]?.label || app.serviceType}</strong>

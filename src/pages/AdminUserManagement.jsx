@@ -14,6 +14,38 @@ const STATUS_LABELS = {
   suspended: "Suspended",
 };
 
+// Embassy & Government Portal role assignment. Deliberately scoped to just
+// the two new gov-staff tiers plus "revert to citizen" — NOT admin
+// promotion/demotion, which is more sensitive and stays a direct-Firestore
+// operation for now (out of scope for this pass, and this page has no
+// other admin-role controls to begin with). No firestore.rules change was
+// needed for this — congoleseProfiles' admin-update branch already has no
+// field restriction beyond isSelfLockout(), which is why the role select
+// below is disabled for the signed-in admin's own row.
+const GOV_ROLE_OPTIONS = [
+  { value: "citizen", label: "Citizen (no gov-staff role)" },
+  { value: "embassy_officer", label: "Embassy Officer" },
+  { value: "embassy_supervisor", label: "Embassy Supervisor" },
+];
+
+// National Registry Platform (Version 3.0) role assignment — a THIRD,
+// independent axis (registryRole) alongside `role` (above) and
+// ministryCode/ministryRole (managed from the Ministry Portal itself, not
+// here, since ministry assignment is scoped to a specific ministry a
+// ministry_admin manages — registry roles have no equivalent "assign your
+// own team" self-service flow in this pass, so Super Admin is the only
+// place this happens). Same "no rules change needed" reasoning as the
+// other two axes: congoleseProfiles' admin-update branch already has no
+// field restriction beyond isSelfLockout().
+const REGISTRY_ROLE_OPTIONS = [
+  { value: "none", label: "None (no registry role)" },
+  { value: "registry_admin", label: "Registry Administrator" },
+  { value: "citizen_registry_officer", label: "Citizen Registry Officer" },
+  { value: "business_registry_officer", label: "Business Registry Officer" },
+  { value: "vehicle_registry_officer", label: "Vehicle Registry Officer" },
+  { value: "property_registry_officer", label: "Property Registry Officer" },
+];
+
 function statusBadgeClass(status) {
   if (status === "verified") return "um-badge-verified";
   if (status === "under_review") return "um-badge-review";
@@ -52,6 +84,7 @@ function AdminUserManagement() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [selectedProfile, setSelectedProfile] = useState(null);
   const [busyId, setBusyId] = useState(null);
+  const [roleBusy, setRoleBusy] = useState(false);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (user) => {
@@ -176,6 +209,48 @@ function AdminUserManagement() {
     );
   };
 
+  const setGovRole = async (profile, role) => {
+    setRoleBusy(true);
+    setError("");
+    try {
+      // "citizen" isn't a real stored value elsewhere in the app (absence
+      // of `role` means citizen) — write "citizen" explicitly here anyway
+      // so the field always reflects an intentional choice rather than
+      // leaving stale role data from a citizen who once held a gov-staff
+      // role. isGovStaff()/isEmbassyOfficer()/isEmbassySupervisor() in
+      // firestore.rules only match the exact 'embassy_officer'/
+      // 'embassy_supervisor' strings, so "citizen" is inert either way.
+      await updateDoc(doc(db, "congoleseProfiles", profile.id), { role });
+      setProfiles((prev) => prev.map((p) => (p.id === profile.id ? { ...p, role } : p)));
+      setSelectedProfile((prev) => (prev && prev.id === profile.id ? { ...prev, role } : prev));
+      showSuccess(`${profile.firstName || profile.email}'s government role updated.`);
+    } catch (err) {
+      console.error("Failed to update government role:", err);
+      setError(`Couldn't update ${profile.firstName || profile.email}'s role. Please try again.`);
+    } finally {
+      setRoleBusy(false);
+    }
+  };
+
+  const setRegistryRoleFor = async (profile, registryRole) => {
+    setRoleBusy(true);
+    setError("");
+    try {
+      // "none" -> null, same "always write an intentional value" reasoning
+      // as setGovRole above.
+      const value = registryRole === "none" ? null : registryRole;
+      await updateDoc(doc(db, "congoleseProfiles", profile.id), { registryRole: value });
+      setProfiles((prev) => prev.map((p) => (p.id === profile.id ? { ...p, registryRole: value } : p)));
+      setSelectedProfile((prev) => (prev && prev.id === profile.id ? { ...prev, registryRole: value } : prev));
+      showSuccess(`${profile.firstName || profile.email}'s registry role updated.`);
+    } catch (err) {
+      console.error("Failed to update registry role:", err);
+      setError(`Couldn't update ${profile.firstName || profile.email}'s registry role. Please try again.`);
+    } finally {
+      setRoleBusy(false);
+    }
+  };
+
   return (
     <div className="um-page">
       <div className="um-header">
@@ -298,6 +373,46 @@ function AdminUserManagement() {
               <p><strong>Registered:</strong> {formatDate(selectedProfile.createdAt)}</p>
               {selectedProfile.rejectionReason && (
                 <p><strong>Rejection reason:</strong> {selectedProfile.rejectionReason}</p>
+              )}
+            </div>
+
+            <div className="um-modal-details">
+              <p><strong>Government Role</strong></p>
+              {selectedProfile.role === "admin" ? (
+                <p>Full Admin — role changes here don't apply to admins.</p>
+              ) : selectedProfile.userId === currentUid ? (
+                <p>You can't change your own government role.</p>
+              ) : (
+                <select
+                  value={selectedProfile.role === "embassy_officer" || selectedProfile.role === "embassy_supervisor" ? selectedProfile.role : "citizen"}
+                  onChange={(e) => setGovRole(selectedProfile, e.target.value)}
+                  disabled={roleBusy}
+                  aria-label="Government role"
+                >
+                  {GOV_ROLE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            <div className="um-modal-details">
+              <p><strong>Registry Role</strong></p>
+              {selectedProfile.role === "admin" ? (
+                <p>Full Admin — registry roles here don't apply to admins.</p>
+              ) : selectedProfile.userId === currentUid ? (
+                <p>You can't change your own registry role.</p>
+              ) : (
+                <select
+                  value={selectedProfile.registryRole || "none"}
+                  onChange={(e) => setRegistryRoleFor(selectedProfile, e.target.value)}
+                  disabled={roleBusy}
+                  aria-label="Registry role"
+                >
+                  {REGISTRY_ROLE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
               )}
             </div>
           </div>

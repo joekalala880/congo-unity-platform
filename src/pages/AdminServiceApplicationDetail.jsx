@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
 import {
   addDoc,
@@ -17,11 +17,16 @@ import Avatar from "../components/Avatar";
 import VerificationBadge from "../components/identity/VerificationBadge";
 import {
   DOCUMENT_TYPES_BY_SERVICE,
+  LICENSE_CLASSES,
+  LICENSE_REQUEST_TYPES,
+  REPLACEMENT_REASONS,
   SERVICE_TYPES,
   STATUS_LABELS,
   statusBadgeSuffix,
 } from "../services/serviceApplicationTypes";
 import { logApplicationAuditEvent } from "../services/serviceApplicationAuditService";
+import { issueDriverLicense } from "../services/driverLicensesService";
+import useUserRole from "../hooks/useUserRole";
 import "./AdminServiceApplicationDetail.css";
 
 const SIGNING_ENDPOINT = import.meta.env.VITE_ID_DOCUMENT_SIGNING_ENDPOINT;
@@ -33,6 +38,10 @@ function formatDateTime(value) {
   return date.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
+// Prototype default only — see the passport-approval comment on approve()
+// below. Not an official DRC passport validity period.
+const PASSPORT_VALIDITY_YEARS = 10;
+
 const AUDIT_TYPE_LABELS = {
   creation: "Application started",
   submission: "Submitted for review",
@@ -41,14 +50,22 @@ const AUDIT_TYPE_LABELS = {
   rejection: "Rejected",
   request_more_info: "More information requested",
   withdrawal: "Withdrawn",
+  superseded: "Superseded by a renewal",
 };
 
 function AdminServiceApplicationDetail() {
   const { applicationId } = useParams();
   const navigate = useNavigate();
+  // Approve/Reject are supervisor+/admin-only per firestore.rules (an
+  // embassy officer can only triage into under_review/
+  // more_information_required); hiding the buttons here just matches what
+  // the rules would deny anyway, so an officer never hits a surprise
+  // permission error.
+  const { isGovSupervisorOrAdmin } = useUserRole();
   const [admin, setAdmin] = useState(null);
   const [application, setApplication] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [issuedLicense, setIssuedLicense] = useState(null);
   const [auditEvents, setAuditEvents] = useState([]);
   const [notes, setNotes] = useState([]);
   const [noteDraft, setNoteDraft] = useState("");
@@ -81,6 +98,15 @@ function AdminServiceApplicationDetail() {
       );
       if (!profileSnap.empty) {
         setProfile({ id: profileSnap.docs[0].id, ...profileSnap.docs[0].data() });
+      }
+
+      if (app.serviceType === "driver_license" && app.status === "approved") {
+        const licenseSnap = await getDocs(
+          query(collection(db, "driverLicenses"), where("applicationId", "==", applicationId))
+        );
+        setIssuedLicense(licenseSnap.empty ? null : { id: licenseSnap.docs[0].id, ...licenseSnap.docs[0].data() });
+      } else {
+        setIssuedLicense(null);
       }
 
       const [auditSnap, notesSnap] = await Promise.all([
@@ -176,14 +202,84 @@ function AdminServiceApplicationDetail() {
       auditMessage: "Marked under review.",
     });
 
-  const approve = () =>
-    applyDecision({
-      status: "approved",
-      extraFields: { rejectionReason: "", requestMoreInfoMessage: "" },
-      auditType: "approval",
-      auditMessage: "Approved.",
-      notifyMessage: `Your ${(SERVICE_TYPES[application?.serviceType]?.label || "application").toLowerCase()} was approved.`,
-    });
+  // Driver's-license approvals additionally issue a driverLicenses record
+  // (plus its public QR-verification mirror) BEFORE the application itself
+  // is marked approved — if license issuance fails, the application is left
+  // exactly as it was rather than ending up "approved" with no license to
+  // show for it. Every other service type's approve behavior is unchanged,
+  // except passport, which additionally records an issue/expiration date
+  // directly on the application (no new collection needed — unlike driver's
+  // licenses, there's no separate "issued record"/number to generate, so
+  // the approved application document doubles as the issued document). The
+  // 10-year validity is a documented prototype default, not an official DRC
+  // passport validity period — same disclaimer this module uses everywhere
+  // else. Used by the Document Wallet's expiration-awareness display.
+  const approve = async () => {
+    if (application.serviceType !== "driver_license") {
+      const extraFields = { rejectionReason: "", requestMoreInfoMessage: "" };
+      if (application.serviceType === "passport") {
+        const issueDate = new Date();
+        const expiration = new Date();
+        expiration.setFullYear(expiration.getFullYear() + PASSPORT_VALIDITY_YEARS);
+        extraFields.issuedIssueDate = issueDate.toISOString().slice(0, 10);
+        extraFields.issuedExpirationDate = expiration.toISOString().slice(0, 10);
+      }
+
+      await applyDecision({
+        status: "approved",
+        extraFields,
+        auditType: "approval",
+        auditMessage: "Approved.",
+        notifyMessage: `Your ${(SERVICE_TYPES[application?.serviceType]?.label || "application").toLowerCase()} was approved.`,
+      });
+
+      // Passport renewals started from the Document Wallet carry a
+      // previousApplicationId (validated at submission time by
+      // isValidPassportReference()) — once the renewal is approved, mark
+      // the OLD application superseded so the Wallet stops showing it as
+      // the current passport and won't accept a second renewal against it.
+      // Admin writes to serviceApplications have no field restriction (see
+      // firestore.rules), so this needs no rules change beyond what
+      // isValidPassportReference() already added.
+      if (application.serviceType === "passport" && application.previousApplicationId) {
+        try {
+          await updateDoc(doc(db, "serviceApplications", application.previousApplicationId), {
+            supersededBy: applicationId,
+            updatedAt: serverTimestamp(),
+          });
+          await logApplicationAuditEvent({
+            type: "superseded",
+            applicationId: application.previousApplicationId,
+            userId: application.applicantUserId,
+            actorId: admin.uid,
+            actorRole: "admin",
+            message: `Superseded by a renewal (application ${applicationId}).`,
+          });
+        } catch (supersedeErr) {
+          console.error("Failed to mark the previous passport application as superseded:", supersedeErr);
+        }
+      }
+      return;
+    }
+
+    setBusy(true);
+    setError("");
+
+    try {
+      const license = await issueDriverLicense({ admin, application });
+      await applyDecision({
+        status: "approved",
+        extraFields: { rejectionReason: "", requestMoreInfoMessage: "" },
+        auditType: "approval",
+        auditMessage: `Approved. License #${license.licenseNumber} issued (Class ${license.licenseClass}, expires ${license.expirationDate}).`,
+        notifyMessage: `Your driver's license request was approved. License #${license.licenseNumber}, Class ${license.licenseClass}, valid until ${license.expirationDate}.`,
+      });
+    } catch (err) {
+      console.error("Failed to issue driver's license:", err);
+      setError(err.message || "Couldn't issue the driver's license. Please try again.");
+      setBusy(false);
+    }
+  };
 
   const reject = () => {
     const reason = window.prompt("Reason for rejecting this application? (required)");
@@ -311,6 +407,22 @@ function AdminServiceApplicationDetail() {
       {successMessage && <p className="register-form__success" role="status">{successMessage}</p>}
       {error && <p className="register-form__error" role="alert">{error}</p>}
 
+      {issuedLicense && (
+        <div className="admdet-card">
+          <h4>Issued Driver's License</h4>
+          <dl className="admdet-fields">
+            <div><dt>License Number</dt><dd>{issuedLicense.licenseNumber}</dd></div>
+            <div><dt>Class</dt><dd>{LICENSE_CLASSES.find((c) => c.value === issuedLicense.licenseClass)?.label || issuedLicense.licenseClass}</dd></div>
+            <div><dt>Issue Date</dt><dd>{issuedLicense.issueDate}</dd></div>
+            <div><dt>Expiration Date</dt><dd>{issuedLicense.expirationDate}</dd></div>
+            <div><dt>Status</dt><dd>{issuedLicense.status}</dd></div>
+          </dl>
+          <Link to={`/admin/driver-licenses/${issuedLicense.licenseNumber}`} className="admdet-note-line admdet-note-info">
+            Manage this license →
+          </Link>
+        </div>
+      )}
+
       <div className="admdet-grid">
         <div className="admdet-card">
           <h4>Application Details</h4>
@@ -338,6 +450,30 @@ function AdminServiceApplicationDetail() {
                   </>
                 )}
                 <div><dt>Emergency Contact</dt><dd>{application.emergencyContactName || "—"} {application.emergencyContactPhone ? `(${application.emergencyContactPhone})` : ""}</dd></div>
+                {application.issuedExpirationDate && (
+                  <>
+                    <div><dt>Issued</dt><dd>{application.issuedIssueDate}</dd></div>
+                    <div><dt>Expires</dt><dd>{application.issuedExpirationDate}</dd></div>
+                  </>
+                )}
+              </>
+            )}
+            {application.serviceType === "driver_license" && (
+              <>
+                <div><dt>Address</dt><dd>{application.address || "—"}</dd></div>
+                <div><dt>Current Country</dt><dd>{application.currentCountry || "—"}</dd></div>
+                <div><dt>Request Type</dt><dd>{LICENSE_REQUEST_TYPES.find((t) => t.value === application.licenseRequestType)?.label || application.licenseRequestType || "—"}</dd></div>
+                <div><dt>Requested Class</dt><dd>{LICENSE_CLASSES.find((c) => c.value === application.requestedLicenseClass)?.label || application.requestedLicenseClass || "—"}</dd></div>
+                {application.existingLicenseNumber && (
+                  <div><dt>Existing License #</dt><dd>{application.existingLicenseNumber}</dd></div>
+                )}
+                {application.licenseRequestType === "replacement" && (
+                  <div><dt>Reason for Replacement</dt><dd>{REPLACEMENT_REASONS.find((r) => r.value === application.reasonForReplacement)?.label || application.reasonForReplacement || "—"}</dd></div>
+                )}
+                <div><dt>Vision Declaration</dt><dd>{application.visionDeclaration === "confirmed" ? "Confirmed" : "—"}</dd></div>
+                <div><dt>Medical Declaration</dt><dd>{application.medicalDeclaration === "confirmed" ? "Confirmed" : "—"}</dd></div>
+                <div><dt>Signature</dt><dd>{application.signature || "—"}</dd></div>
+                <div><dt>Emergency Contact</dt><dd>{application.emergencyContact || "—"}</dd></div>
               </>
             )}
             <div><dt>Reason</dt><dd>{application.reasonForRequest || "—"}</dd></div>
@@ -374,10 +510,10 @@ function AdminServiceApplicationDetail() {
         {application.status === "submitted" && (
           <button type="button" onClick={markUnderReview} disabled={busy}>Mark Under Review</button>
         )}
-        {application.status !== "approved" && (
+        {isGovSupervisorOrAdmin && application.status !== "approved" && (
           <button type="button" onClick={approve} disabled={busy}>Approve</button>
         )}
-        {application.status !== "rejected" && (
+        {isGovSupervisorOrAdmin && application.status !== "rejected" && (
           <button type="button" className="admdet-reject-button" onClick={reject} disabled={busy}>Reject</button>
         )}
         <button type="button" onClick={requestMoreInfo} disabled={busy}>Request More Info</button>

@@ -142,6 +142,36 @@
   color: #cfcfcf;
 }
 
+/* Driver's license status badges — /admin/driver-licenses reuses this
+   stylesheet's list/filter layout, but the status vocabulary is its own
+   (active/expiring_soon/expired/suspended/revoked/replaced), so these are
+   additive rather than overlapping the application-status badges above. */
+.admapp-badge-license-active {
+  background: rgba(63, 168, 92, 0.18);
+  color: #4cbf6f;
+}
+
+.admapp-badge-license-expiring_soon {
+  background: rgba(217, 164, 65, 0.18);
+  color: #d9a441;
+}
+
+.admapp-badge-license-expired,
+.admapp-badge-license-revoked {
+  background: rgba(224, 123, 115, 0.18);
+  color: #e07b73;
+}
+
+.admapp-badge-license-suspended {
+  background: rgba(90, 150, 220, 0.18);
+  color: #6ea8e8;
+}
+
+.admapp-badge-license-replaced {
+  background: rgba(154, 154, 154, 0.25);
+  color: #cfcfcf;
+}
+
 .admapp-skeleton {
   background: linear-gradient(90deg, #1b1b1b 25%, #262626 37%, #1b1b1b 63%);
   background-size: 400% 100%;

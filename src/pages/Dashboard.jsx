@@ -16,6 +16,8 @@ import { fetchGalleryPage } from "../services/galleryService";
 import { computeProfileCompletion } from "../services/profileCompletion";
 import { listMyApplications } from "../services/serviceApplicationsService";
 import { STATUS_LABELS as APPLICATION_STATUS_LABELS } from "../services/serviceApplicationTypes";
+import { listMyLicenses } from "../services/driverLicensesService";
+import { listMyAppointments, upcomingAppointments } from "../services/appointmentsService";
 import { listMyApplications as listMyJobApplications } from "../services/jobApplicationsService";
 import { APPLICATION_STATUS_LABELS as JOB_APPLICATION_STATUS_LABELS } from "../services/jobTypes";
 import { listMyHostedEvents } from "../services/eventsService";
@@ -30,6 +32,35 @@ function toDate(value) {
   const parsed = new Date(value);
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
+
+function formatDateOnly(value) {
+  const date = toDate(value);
+  if (!date) return "—";
+  return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+const PERSONAL_ACTIVITY_LABELS = {
+  // verificationAuditLogs
+  upload: "Document uploaded",
+  submission: "Document submitted for review",
+  review_started: "Marked under review",
+  approval: "Document approved",
+  rejection: "Document rejected",
+  request_more_info: "More information requested",
+  document_replacement: "Document replaced",
+  deletion: "Draft deleted",
+  profile_verification_change: "Verification status changed",
+  card_reissued: "Digital ID card downloaded/printed",
+  // serviceApplicationAuditLogs
+  creation: "Application started",
+  withdrawal: "Application withdrawn",
+  superseded: "Superseded by a renewal",
+  // driverLicenseAuditLogs
+  issued: "License issued",
+  suspended: "License suspended",
+  revoked: "License revoked",
+  reactivated: "License reactivated",
+};
 
 function timeAgo(value) {
   const date = toDate(value);
@@ -96,6 +127,15 @@ function Dashboard() {
 
   const [applications, setApplications] = useState([]);
   const [applicationsLoading, setApplicationsLoading] = useState(true);
+
+  const [licenses, setLicenses] = useState([]);
+  const [licensesLoading, setLicensesLoading] = useState(true);
+
+  const [appointments, setAppointments] = useState([]);
+  const [appointmentsLoading, setAppointmentsLoading] = useState(true);
+
+  const [personalActivity, setPersonalActivity] = useState([]);
+  const [personalActivityLoading, setPersonalActivityLoading] = useState(true);
 
   const [savedJobsCount, setSavedJobsCount] = useState(0);
   const [savedJobsLoading, setSavedJobsLoading] = useState(true);
@@ -252,6 +292,58 @@ function Dashboard() {
         console.error("Failed to load government applications:", error);
       } finally {
         setApplicationsLoading(false);
+      }
+    })();
+
+    (async () => {
+      setLicensesLoading(true);
+      try {
+        const myLicenses = await listMyLicenses(user.uid);
+        setLicenses(myLicenses);
+      } catch (error) {
+        console.error("Failed to load driver's licenses:", error);
+      } finally {
+        setLicensesLoading(false);
+      }
+    })();
+
+    (async () => {
+      setAppointmentsLoading(true);
+      try {
+        const myAppointments = await listMyAppointments(user.uid);
+        setAppointments(myAppointments);
+      } catch (error) {
+        console.error("Failed to load appointments:", error);
+      } finally {
+        setAppointmentsLoading(false);
+      }
+    })();
+
+    (async () => {
+      // One merged, newest-first personal timeline — same "reuse existing
+      // audit-log patterns" approach the Document Wallet's history section
+      // uses, just pulling in verificationAuditLogs too since this is the
+      // broader "everything you've done" view rather than a
+      // documents-only one.
+      setPersonalActivityLoading(true);
+      try {
+        const [verificationSnap, applicationSnap, licenseSnap] = await Promise.all([
+          getDocs(query(collection(db, "verificationAuditLogs"), where("userId", "==", user.uid))),
+          getDocs(query(collection(db, "serviceApplicationAuditLogs"), where("userId", "==", user.uid))),
+          getDocs(query(collection(db, "driverLicenseAuditLogs"), where("userId", "==", user.uid))),
+        ]);
+        const merged = [
+          ...verificationSnap.docs.map((d) => ({ id: d.id, ...d.data(), source: "identity" })),
+          ...applicationSnap.docs.map((d) => ({ id: d.id, ...d.data(), source: "application" })),
+          ...licenseSnap.docs.map((d) => ({ id: d.id, ...d.data(), source: "license" })),
+        ]
+          .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0))
+          .slice(0, 10);
+        setPersonalActivity(merged);
+      } catch (error) {
+        console.error("Failed to load your activity:", error);
+      } finally {
+        setPersonalActivityLoading(false);
       }
     })();
 
@@ -441,6 +533,33 @@ function Dashboard() {
             </Link>
           )}
 
+          {licensesLoading || applicationsLoading ? (
+            <StatSkeleton />
+          ) : (
+            <Link to="/government/wallet" className="db-stat-card">
+              <p className="db-stat-label">Document Wallet</p>
+              <p className="db-stat-value">
+                {licenses.filter((l) => l.status === "active").length
+                  + applications.filter((a) => a.status === "approved" && !a.supersededBy && a.serviceType !== "driver_license").length}
+              </p>
+              <p className="db-stat-sub">Active documents on file</p>
+            </Link>
+          )}
+
+          {appointmentsLoading ? (
+            <StatSkeleton />
+          ) : (
+            <Link to="/appointments" className="db-stat-card">
+              <p className="db-stat-label">Appointments</p>
+              <p className="db-stat-value">{upcomingAppointments(appointments).length}</p>
+              <p className="db-stat-sub">
+                {upcomingAppointments(appointments)[0]
+                  ? `Next: ${formatDateOnly(upcomingAppointments(appointments)[0].scheduledAt)}`
+                  : "None scheduled"}
+              </p>
+            </Link>
+          )}
+
           {savedJobsLoading ? (
             <StatSkeleton />
           ) : (
@@ -509,6 +628,31 @@ function Dashboard() {
         </div>
       </section>
 
+      <section className="db-section">
+        <div className="db-section-head">
+          <h2>Your Activity</h2>
+        </div>
+
+        <div className="db-list-card">
+          {personalActivityLoading ? (
+            <>
+              <div className="db-skeleton db-skeleton-line" />
+              <div className="db-skeleton db-skeleton-line" />
+              <div className="db-skeleton db-skeleton-line" />
+            </>
+          ) : personalActivity.length === 0 ? (
+            <p className="db-empty">No activity yet — start a government service request or upload an identity document to see it here.</p>
+          ) : (
+            personalActivity.map((event) => (
+              <div className="db-activity-item" key={event.id}>
+                <p>{PERSONAL_ACTIVITY_LABELS[event.type] || event.type}{event.message ? ` — ${event.message}` : ""}</p>
+                <span className="db-activity-meta">{timeAgo(event.createdAt)}</span>
+              </div>
+            ))
+          )}
+        </div>
+      </section>
+
       {!featuredBusinessesLoading && featuredBusinesses.length > 0 && (
         <section className="db-section">
           <div className="db-list-card">
@@ -537,8 +681,13 @@ function Dashboard() {
 
         <div className="db-actions-grid">
           <Link to="/identity" className="db-action-button">Identity Dashboard</Link>
+          <Link to="/government/dashboard" className="db-action-button">Government Services Dashboard</Link>
+          <Link to="/government/wallet" className="db-action-button">Document Wallet</Link>
+          <Link to="/appointments" className="db-action-button">My Appointments</Link>
+          <Link to="/registry/mine" className="db-action-button">My Registry Records</Link>
           <Link to="/government/services/birth-certificate" className="db-action-button">Request Birth Certificate</Link>
           <Link to="/government/services/passport" className="db-action-button">Apply for Passport</Link>
+          <Link to="/government/services/driver-license" className="db-action-button">Driver's License Services</Link>
           <Link to="/edit-profile" className="db-action-button">Edit Profile</Link>
           <Link to="/uploadid" className="db-action-button">Upload ID</Link>
           <Link to="/search-users" className="db-action-button">Find People</Link>

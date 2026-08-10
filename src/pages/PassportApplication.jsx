@@ -26,6 +26,7 @@ const EMPTY_FIELDS = {
   currentPassportNumber: "",
   currentPassportIssueDate: "",
   currentPassportExpirationDate: "",
+  previousApplicationId: "",
   reasonForRequest: "",
   emergencyContactName: "",
   emergencyContactPhone: "",
@@ -90,19 +91,54 @@ function PassportApplication() {
             currentPassportNumber: draft.currentPassportNumber || "",
             currentPassportIssueDate: draft.currentPassportIssueDate || "",
             currentPassportExpirationDate: draft.currentPassportExpirationDate || "",
+            previousApplicationId: draft.previousApplicationId || "",
             reasonForRequest: draft.reasonForRequest || "",
             emergencyContactName: draft.emergencyContactName || "",
             emergencyContactPhone: draft.emergencyContactPhone || "",
           });
           setDocuments(draft.supportingDocuments || []);
-        } else if (loadedProfile) {
-          setFields((prev) => ({
-            ...prev,
-            applicantFullName: `${loadedProfile.firstName || ""} ${loadedProfile.lastName || ""}`.trim(),
-            dateOfBirth: loadedProfile.dateOfBirth || "",
-            placeOfBirth: loadedProfile.placeOfBirth || "",
-            emergencyContactName: loadedProfile.emergencyContact || "",
-          }));
+        } else {
+          if (loadedProfile) {
+            setFields((prev) => ({
+              ...prev,
+              applicantFullName: `${loadedProfile.firstName || ""} ${loadedProfile.lastName || ""}`.trim(),
+              dateOfBirth: loadedProfile.dateOfBirth || "",
+              placeOfBirth: loadedProfile.placeOfBirth || "",
+              emergencyContactName: loadedProfile.emergencyContact || "",
+            }));
+          }
+
+          // A "Renew" link from the Document Wallet lands here as
+          // ?renewFrom=<applicationId> — prefill applicationMode +
+          // previousApplicationId (validated server-side by
+          // isValidPassportReference()) plus the issue/expiration dates
+          // Congo Unity itself recorded at approval time, so the citizen
+          // isn't retyping dates the platform already has.
+          const params = new URLSearchParams(window.location.search);
+          const renewFrom = params.get("renewFrom");
+          if (renewFrom) {
+            try {
+              const prevSnap = await getDocs(
+                query(collection(db, "serviceApplications"), where("applicantUserId", "==", currentUser.uid))
+              );
+              const prevApp = prevSnap.docs
+                .map((d) => ({ id: d.id, ...d.data() }))
+                .find((a) => a.id === renewFrom && a.serviceType === "passport" && a.status === "approved" && !a.supersededBy);
+
+              if (prevApp) {
+                setFields((prev) => ({
+                  ...prev,
+                  applicationMode: "renewal",
+                  previousApplicationId: prevApp.id,
+                  passportType: prevApp.passportType || prev.passportType,
+                  currentPassportIssueDate: prevApp.issuedIssueDate || "",
+                  currentPassportExpirationDate: prevApp.issuedExpirationDate || "",
+                }));
+              }
+            } catch (renewErr) {
+              console.error("Failed to load the previous passport application to renew:", renewErr);
+            }
+          }
         }
       } catch (err) {
         console.error("Failed to load application:", err);

@@ -27,6 +27,7 @@ const AUDIT_TYPE_LABELS = {
   rejection: "Rejected",
   request_more_info: "More information requested",
   withdrawal: "Withdrawn",
+  superseded: "Superseded by a renewal",
 };
 
 function GovernmentApplicationDetail() {

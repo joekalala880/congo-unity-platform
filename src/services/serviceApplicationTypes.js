@@ -9,6 +9,10 @@ export const SERVICE_TYPES = {
     label: "Passport Application / Renewal",
     route: "passport",
   },
+  driver_license: {
+    label: "Driver's License Services",
+    route: "driver-license",
+  },
 };
 
 export const STATUS_LABELS = {
@@ -72,10 +76,51 @@ export const APPLICATION_MODES = [
   { value: "renewal", label: "Renewal" },
 ];
 
+// Driver's-license-specific supporting document types. Digital Identity and
+// profile photo are preconditions checked against the citizen's profile
+// (same as passport), not uploads collected here. NATIONAL_ID_OR_PASSPORT is
+// always required; EXISTING_LICENSE is only required for renewal/replacement/
+// upgrade (enforced in the form); MEDICAL_VISION_DOCUMENT is optional unless
+// a particular license class requires it (also form-enforced, not statically
+// here — same conditional-requirement pattern as the other two services).
+export const DRIVER_LICENSE_DOCUMENT_TYPES = [
+  { value: "national_id_or_passport", label: "National ID or Passport", required: true },
+  { value: "profile_photo", label: "Profile Photo", required: false },
+  { value: "existing_license", label: "Existing License (for renewal/replacement/upgrade)", required: false },
+  { value: "medical_vision_document", label: "Medical/Vision Document (if required)", required: false },
+];
+
+// What kind of driver's-license request this is — drives which extra fields
+// the form shows and which document is conditionally required.
+export const LICENSE_REQUEST_TYPES = [
+  { value: "new", label: "New Driver's License" },
+  { value: "renewal", label: "Renewal" },
+  { value: "replacement", label: "Replacement (Lost / Stolen / Damaged)" },
+  { value: "upgrade", label: "Upgrade License Class" },
+];
+
+// Only 'new' requests are exempt from needing an existing license number on
+// file — everything else references one.
+export const REQUEST_TYPES_REQUIRING_EXISTING_LICENSE = ["renewal", "replacement", "upgrade"];
+
+export const LICENSE_CLASSES = [
+  { value: "A", label: "Class A — Motorcycle" },
+  { value: "B", label: "Class B — Light Vehicle" },
+  { value: "C", label: "Class C — Heavy Goods Vehicle" },
+  { value: "D", label: "Class D — Passenger Transport / Bus" },
+];
+
+export const REPLACEMENT_REASONS = [
+  { value: "lost", label: "Lost" },
+  { value: "stolen", label: "Stolen" },
+  { value: "damaged", label: "Damaged" },
+];
+
 // Which document-type list applies to a given serviceType — lets the
 // generic list/detail pages (citizen and admin) render document labels
 // without hardcoding a single service's document set.
 export const DOCUMENT_TYPES_BY_SERVICE = {
   birth_certificate: BIRTH_CERT_DOCUMENT_TYPES,
   passport: PASSPORT_DOCUMENT_TYPES,
+  driver_license: DRIVER_LICENSE_DOCUMENT_TYPES,
 };

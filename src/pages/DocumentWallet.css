@@ -1,0 +1,177 @@
+/* Scoped styles for /government/wallet. Prefixed "wallet-" so nothing here
+   collides with rules elsewhere. */
+
+.wallet-empty {
+  color: #9a9a9a;
+  text-align: center;
+  padding: 30px 0;
+}
+
+.wallet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 20px;
+  max-width: 1000px;
+  margin: 0 auto;
+}
+
+.wallet-card {
+  background: #151515;
+  border-top: 4px solid #d9a441;
+  border-radius: 15px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+}
+
+.wallet-card-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.wallet-card-title h3 {
+  color: white;
+  margin: 0;
+  font-size: 16px;
+}
+
+.wallet-badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 100px;
+  font-size: 11px;
+  font-weight: bold;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.wallet-badge-active {
+  background: rgba(63, 168, 92, 0.18);
+  color: #4cbf6f;
+}
+
+.wallet-badge-expiring_soon {
+  background: rgba(217, 164, 65, 0.18);
+  color: #d9a441;
+}
+
+.wallet-badge-expired,
+.wallet-badge-revoked {
+  background: rgba(224, 123, 115, 0.18);
+  color: #e07b73;
+}
+
+.wallet-badge-suspended {
+  background: rgba(90, 150, 220, 0.18);
+  color: #6ea8e8;
+}
+
+.wallet-badge-replaced {
+  background: rgba(154, 154, 154, 0.25);
+  color: #cfcfcf;
+}
+
+.wallet-card-number {
+  color: #d9a441;
+  font-family: monospace;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  margin: 0 0 8px;
+}
+
+.wallet-card-meta {
+  color: #9a9a9a;
+  font-size: 12px;
+  margin: 0 0 6px;
+}
+
+.wallet-card-meta-warning {
+  color: #e07b73;
+}
+
+.wallet-card-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.wallet-action-button {
+  flex: 1 1 auto;
+  text-align: center;
+  background: #1b1b1b;
+  border: 1px solid #333;
+  color: white;
+  border-radius: 10px;
+  padding: 9px;
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: none;
+  margin-top: auto;
+}
+
+.wallet-action-button:hover {
+  border-color: #d9a441;
+  color: #d9a441;
+}
+
+.wallet-action-secondary {
+  border-color: #2a2a2a;
+  color: #9a9a9a;
+}
+
+.wallet-history {
+  max-width: 900px;
+  margin: 40px auto 0;
+}
+
+.wallet-history h2 {
+  color: #d9a441;
+  font-size: 16px;
+  margin: 0 0 12px;
+}
+
+.wallet-history-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  background: #151515;
+  border-left: 3px solid #333;
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: #cfcfcf;
+}
+
+.wallet-history-label {
+  display: inline-block;
+  color: #9a9a9a;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  margin-right: 8px;
+}
+
+.wallet-history-message {
+  color: #9a9a9a;
+  font-size: 12px;
+  margin: 4px 0 0;
+}
+
+.wallet-history-date {
+  color: #9a9a9a;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .wallet-history-row {
+    flex-direction: column;
+  }
+}

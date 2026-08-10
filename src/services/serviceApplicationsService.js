@@ -14,6 +14,27 @@ import { logApplicationAuditEvent } from "./serviceApplicationAuditService";
 
 const COLLECTION = "serviceApplications";
 
+// Self-addressed receipt confirming a submission went through — same
+// self-service notifications pattern the expiration reminders use (own
+// uid/email, an allowlisted type in firestore.rules). Best-effort: a
+// failure here never blocks the actual submission.
+async function notifySubmissionReceived(user) {
+  try {
+    await addDoc(collection(db, "notifications"), {
+      to: user.email,
+      from: "Congo Unity",
+      fromUserId: user.uid,
+      type: "Application Submitted",
+      message: "Your application was submitted and is now in the review queue.",
+      relatedRoute: "/government/applications",
+      read: false,
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    console.error("Failed to create submission-received notification:", err);
+  }
+}
+
 // Owner-settable application fields — a union across all service types
 // (each service's form only ever populates its own subset; the rest stay
 // "" on that document). See the create/update rules in firestore.rules for
@@ -34,8 +55,28 @@ function buildFieldPayload(fields) {
     currentPassportNumber: fields.currentPassportNumber || "",
     currentPassportIssueDate: fields.currentPassportIssueDate || "",
     currentPassportExpirationDate: fields.currentPassportExpirationDate || "",
+    // Optional, additional linkage set only when a renewal is started from
+    // the Document Wallet's "Renew" action — see isValidPassportReference()
+    // in firestore.rules. The free-text currentPassport* fields above keep
+    // working unchanged for a renewal typed in manually.
+    previousApplicationId: fields.previousApplicationId || "",
     emergencyContactName: fields.emergencyContactName || "",
     emergencyContactPhone: fields.emergencyContactPhone || "",
+    // Driver's-license-specific fields (see serviceApplicationTypes.js for
+    // the option lists these correspond to, and firestore.rules for the
+    // matching allowlist entries).
+    address: fields.address || "",
+    currentCountry: fields.currentCountry || "",
+    licenseRequestType: fields.licenseRequestType || "",
+    requestedLicenseClass: fields.requestedLicenseClass || "",
+    existingLicenseNumber: fields.existingLicenseNumber || "",
+    issueDate: fields.issueDate || "",
+    expirationDate: fields.expirationDate || "",
+    reasonForReplacement: fields.reasonForReplacement || "",
+    emergencyContact: fields.emergencyContact || "",
+    visionDeclaration: fields.visionDeclaration || "",
+    medicalDeclaration: fields.medicalDeclaration || "",
+    signature: fields.signature || "",
     // Cloudinary publicId only — never a raw file or a permanently public
     // URL. uploadedAt is a plain client Date rather than serverTimestamp()
     // because Firestore doesn't allow server-timestamp sentinels inside
@@ -62,6 +103,30 @@ export async function listMyApplications(uid) {
 export async function getApplication(applicationId) {
   const snap = await getDoc(doc(db, COLLECTION, applicationId));
   return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+}
+
+// Used by the Government Services Dashboard's status-driven cards (one per
+// serviceType). `applications` is expected to already be sorted newest-
+// updated-first (listMyApplications() does this), so the first match per
+// service type is "what the citizen was most recently doing" — which is
+// what should drive the card's status/action, whether that's an in-flight
+// draft, a completed review, or a past rejection/withdrawal.
+//
+// Skips a superseded application (supersededBy set — currently only
+// possible for an old passport an admin has marked as replaced by a
+// renewal, see AdminServiceApplicationDetail.jsx's approve()) UNLESS it's
+// the only application for that service, since the admin write that sets
+// supersededBy happens right after the new application is approved and can
+// end up with a LATER updatedAt than the new one — without this, the stale
+// record could otherwise win the "most recently updated" pick.
+export function getPrimaryApplicationByService(applications) {
+  const bySer = {};
+  const fallback = {};
+  for (const app of applications) {
+    if (!fallback[app.serviceType]) fallback[app.serviceType] = app;
+    if (!bySer[app.serviceType] && !app.supersededBy) bySer[app.serviceType] = app;
+  }
+  return { ...fallback, ...bySer };
 }
 
 // Starts a new application as a draft — nothing an admin needs to act on
@@ -126,6 +191,8 @@ export async function submitApplication(user, applicationId, fields) {
     actorRole: "citizen",
     message: "Submitted the application for review.",
   });
+
+  await notifySubmissionReceived(user);
 }
 
 // Owner responds to an admin's "more information required" request by
@@ -147,6 +214,8 @@ export async function respondToMoreInfo(user, applicationId, fields) {
     actorRole: "citizen",
     message: "Resubmitted after a request for more information.",
   });
+
+  await notifySubmissionReceived(user);
 }
 
 // Only allowed while draft or submitted-but-not-yet-under-review —

@@ -74,6 +74,13 @@
 .admdet-badge-info { background: rgba(90, 150, 220, 0.18); color: #6ea8e8; }
 .admdet-badge-withdrawn { background: rgba(154, 154, 154, 0.25); color: #cfcfcf; }
 
+/* Driver's license status badges — /admin/driver-licenses/:id reuses this
+   stylesheet; own status vocabulary, additive only. */
+.admdet-badge-license-active { background: rgba(63, 168, 92, 0.18); color: #4cbf6f; }
+.admdet-badge-license-suspended { background: rgba(90, 150, 220, 0.18); color: #6ea8e8; }
+.admdet-badge-license-revoked { background: rgba(224, 123, 115, 0.18); color: #e07b73; }
+.admdet-badge-license-replaced { background: rgba(154, 154, 154, 0.25); color: #cfcfcf; }
+
 .admdet-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));

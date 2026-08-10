@@ -21,6 +21,24 @@
   background: #f0bb55;
 }
 
+.govapp-filters {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  max-width: 720px;
+  margin: 0 auto 20px;
+}
+
+.govapp-filters select {
+  background: #1b1b1b;
+  border: 1px solid #333;
+  color: white;
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
 .govapp-empty {
   color: #9a9a9a;
   padding: 40px 0;

@@ -1,12 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
-import { collection, getDocs, query, where } from "firebase/firestore";
+import { addDoc, collection, getDocs, query, serverTimestamp, where } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { listMyDocuments } from "../services/identityDocumentsService";
 import { DOCUMENT_TYPE_LABELS, PRIMARY_ID_TYPES } from "../services/identityDocumentTypes";
 import { logAuditEvent } from "../services/verificationAuditService";
 import { computeProfileCompletion } from "../services/profileCompletion";
+import {
+  getLicenseDisplayStatus,
+  getLicenseVerificationUrl,
+  listMyLicenses,
+  maskLicenseNumber,
+} from "../services/driverLicensesService";
+import { LICENSE_CLASSES } from "../services/serviceApplicationTypes";
+import QRCodeDisplay from "../components/identity/QRCodeDisplay";
 import DigitalIdentityCard from "../components/identity/DigitalIdentityCard";
 import VerificationBadge from "../components/identity/VerificationBadge";
 import "./IdentityDashboard.css";
@@ -38,11 +46,74 @@ function daysUntil(dateString) {
   return Math.ceil((target.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
 }
 
+// getLicenseDisplayStatus()/maskLicenseNumber() now live in
+// driverLicensesService.js — shared with the Document Wallet and the admin
+// licenses list so "Expiring Soon" etc. means the same thing everywhere.
+
+// Don't re-notify for the same license more than roughly once per this many
+// days — there's no scheduled/cron job in this app, so "approaching
+// expiration" notifications are generated client-side, opportunistically,
+// whenever the citizen loads this dashboard and a license is found to be
+// Expiring Soon/Expired; this just keeps repeat visits from spamming their
+// notifications list.
+const EXPIRY_NOTIFICATION_REPEAT_DAYS = 20;
+
+async function notifyExpiringLicenses(currentUser, licenses) {
+  const candidates = licenses.filter((license) => {
+    if (license.status !== "active") return false;
+    const label = getLicenseDisplayStatus(license).label;
+    return label === "Expiring Soon" || label === "Expired";
+  });
+  if (candidates.length === 0) return;
+
+  try {
+    const existingSnap = await getDocs(
+      query(
+        collection(db, "notifications"),
+        where("to", "==", currentUser.email),
+        where("type", "==", "License Expiration Reminder")
+      )
+    );
+
+    const lastNotifiedAt = {};
+    existingSnap.docs.forEach((d) => {
+      const data = d.data();
+      const match = typeof data.message === "string" ? data.message.match(/CU-DL-[A-Z0-9]+/) : null;
+      if (!match) return;
+      const createdMs = data.createdAt?.toMillis?.() || 0;
+      if (!lastNotifiedAt[match[0]] || createdMs > lastNotifiedAt[match[0]]) {
+        lastNotifiedAt[match[0]] = createdMs;
+      }
+    });
+
+    const cutoff = Date.now() - EXPIRY_NOTIFICATION_REPEAT_DAYS * 24 * 60 * 60 * 1000;
+
+    for (const license of candidates) {
+      if (lastNotifiedAt[license.licenseNumber] && lastNotifiedAt[license.licenseNumber] > cutoff) continue;
+
+      const label = getLicenseDisplayStatus(license).label;
+      await addDoc(collection(db, "notifications"), {
+        to: currentUser.email,
+        from: "Congo Unity",
+        fromUserId: currentUser.uid,
+        type: "License Expiration Reminder",
+        message: `Your driver's license ${license.licenseNumber} is ${label.toLowerCase()} (expires ${license.expirationDate}). You can renew it from your Identity Dashboard.`,
+        relatedRoute: "/identity-dashboard",
+        read: false,
+        createdAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    console.error("Failed to check/create license expiration reminders:", err);
+  }
+}
+
 function IdentityDashboard() {
   const [user, setUser] = useState(null);
   const [authChecked, setAuthChecked] = useState(false);
   const [profile, setProfile] = useState(null);
   const [documents, setDocuments] = useState([]);
+  const [licenses, setLicenses] = useState([]);
   const [auditEvents, setAuditEvents] = useState([]);
   const [loading, setLoading] = useState(true);
   const cardSectionRef = useRef(null);
@@ -70,6 +141,11 @@ function IdentityDashboard() {
 
         const docs = await listMyDocuments(currentUser.uid);
         setDocuments(docs);
+
+        const myLicenses = await listMyLicenses(currentUser.uid);
+        setLicenses(myLicenses);
+        // Fire-and-forget — best-effort reminder, shouldn't block dashboard load.
+        notifyExpiringLicenses(currentUser, myLicenses);
 
         const auditSnap = await getDocs(
           query(collection(db, "verificationAuditLogs"), where("userId", "==", currentUser.uid))
@@ -266,6 +342,62 @@ function IdentityDashboard() {
       <section className="iddash-section" ref={cardSectionRef}>
         <h2>Your Digital ID Card</h2>
         <DigitalIdentityCard profile={profile} loading={loading} onReissue={handleReissue} />
+      </section>
+
+      <section className="iddash-section">
+        <h2>Your Driver's Licenses</h2>
+        {licenses.length === 0 ? (
+          <div className="iddash-doc-list">
+            <p className="iddash-empty">No driver's license on file yet.</p>
+            <Link to="/government/services/driver-license" className="iddash-action-button">
+              Start a Driver's License Request
+            </Link>
+          </div>
+        ) : (
+          <div className="iddash-doc-grid">
+            {licenses.map((license) => {
+              const displayStatus = getLicenseDisplayStatus(license);
+              const eligibleForActions = license.status === "active";
+              return (
+                <div className="iddash-doc-list" key={license.id}>
+                  <h3>{maskLicenseNumber(license.licenseNumber)}</h3>
+                  <span className={`iddash-license-badge iddash-license-badge-${displayStatus.key}`}>{displayStatus.label}</span>
+                  <p className="iddash-doc-row">
+                    Class: {LICENSE_CLASSES.find((c) => c.value === license.licenseClass)?.label || license.licenseClass}
+                  </p>
+                  <p className="iddash-doc-row">Issued: {license.issueDate}</p>
+                  <p className="iddash-doc-row">Expires: {license.expirationDate}</p>
+                  {license.status !== "active" && license.statusReason && (
+                    <p className="iddash-doc-row-rejected">Reason: {license.statusReason}</p>
+                  )}
+                  <QRCodeDisplay value={getLicenseVerificationUrl(license.licenseNumber)} size={110} />
+                  {eligibleForActions && (
+                    <div className="iddash-license-action-row">
+                      <Link
+                        className="iddash-license-action-link"
+                        to={`/government/services/driver-license?type=renewal&license=${license.licenseNumber}`}
+                      >
+                        Renew
+                      </Link>
+                      <Link
+                        className="iddash-license-action-link"
+                        to={`/government/services/driver-license?type=replacement&license=${license.licenseNumber}`}
+                      >
+                        Replace
+                      </Link>
+                      <Link
+                        className="iddash-license-action-link"
+                        to={`/government/services/driver-license?type=upgrade&license=${license.licenseNumber}`}
+                      >
+                        Upgrade Class
+                      </Link>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
 
       <section className="iddash-section">

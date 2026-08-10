@@ -44,6 +44,19 @@ function GovernmentServices() {
           </Link>
         </div>
 
+        <div className="govsvc-card">
+          <h3>Driver's License Services</h3>
+          <p>
+            Apply for a new driver's license, renew, replace a lost/stolen/damaged license, or
+            upgrade your license class using your verified Digital Identity and supporting
+            documents. Congo Unity is not currently an official DRC licensing authority —
+            approval means approved within this platform's review process.
+          </p>
+          <Link to="/government/services/driver-license">
+            <button>Start Application</button>
+          </Link>
+        </div>
+
         <div className="govsvc-card govsvc-card-disabled">
           <h3>More services coming soon</h3>
           <p>Additional request workflows will be added here in future updates.</p>
@@ -51,7 +64,9 @@ function GovernmentServices() {
       </div>
 
       <div className="govsvc-links">
+        <Link to="/government/dashboard">My Government Services Dashboard</Link>
         <Link to="/government/applications">View My Applications</Link>
+        <Link to="/government/wallet">Digital Document Wallet</Link>
       </div>
     </section>
   );
