@@ -3255,5 +3255,90 @@ service cloud.firestore {
 
       allow delete: if false;
     }
+
+    // ---------- Business/Economy Platform V6.0 Phase 7: Procurement Portal ----------
+    // Prototype functionality unless officially authorized — same
+    // owner/staff shape as governmentAnnouncements, but ministry-scoped
+    // per opportunity (ministryCode) rather than a single global staff
+    // check, since ANY ministry can publish a procurement opportunity,
+    // not just Commerce. Only a verified, active businessRegistry
+    // registrant (checked via get(), same pattern businessStaff already
+    // uses) can express interest — read/browse itself stays public once
+    // published, matching how real procurement notices work.
+    match /procurementOpportunities/{opportunityId} {
+      allow read: if resource.data.status == 'published'
+        || isAdmin()
+        || isMinistryStaffOf(resource.data.ministryCode);
+
+      allow create: if ((isMinistryStaff() && request.resource.data.ministryCode == callerMinistryCode()) || isAdmin())
+        && exists(/databases/$(database)/documents/ministries/$(request.resource.data.ministryCode))
+        && isNonEmptyString(request.resource.data.title)
+        && isNonEmptyString(request.resource.data.description)
+        && request.resource.data.category in ['goods', 'services', 'construction', 'consulting', 'other']
+        && request.resource.data.status in ['draft', 'published']
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'ministryCode', 'title', 'description', 'category', 'province', 'budget',
+             'deadline', 'requirements', 'status', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (isMinistryStaffOf(resource.data.ministryCode) || isAdmin())
+        && request.resource.data.ministryCode == resource.data.ministryCode
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.category in ['goods', 'services', 'construction', 'consulting', 'other']
+        && request.resource.data.status in ['draft', 'published', 'closed']
+        && isNonEmptyString(request.resource.data.title)
+        && isNonEmptyString(request.resource.data.description)
+        && request.resource.data.keys().hasOnly([
+             'ministryCode', 'title', 'description', 'category', 'province', 'budget',
+             'deadline', 'requirements', 'status', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin();
+    }
+
+    match /procurementInterests/{interestId} {
+      allow read: if isAdmin()
+        || (isSignedIn() && resource.data.businessOwnerUserId == request.auth.uid)
+        || isMinistryStaffOf(resource.data.ministryCode);
+
+      allow create: if isSignedIn()
+        && interestId == request.resource.data.opportunityId + '_' + request.resource.data.registrationNumber
+        && request.resource.data.businessOwnerUserId == request.auth.uid
+        && request.resource.data.businessOwnerEmail == request.auth.token.email
+        && get(/databases/$(database)/documents/businessRegistry/$(request.resource.data.registrationNumber)).data.ownerUserId == request.auth.uid
+        && get(/databases/$(database)/documents/businessRegistry/$(request.resource.data.registrationNumber)).data.status == 'active'
+        && request.resource.data.ministryCode
+             == get(/databases/$(database)/documents/procurementOpportunities/$(request.resource.data.opportunityId)).data.ministryCode
+        && get(/databases/$(database)/documents/procurementOpportunities/$(request.resource.data.opportunityId)).data.status == 'published'
+        && isNonEmptyString(request.resource.data.businessName)
+        && isNonEmptyString(request.resource.data.message)
+        && request.resource.data.status == 'new'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'opportunityId', 'ministryCode', 'registrationNumber', 'businessName',
+             'businessOwnerUserId', 'businessOwnerEmail', 'message', 'status', 'createdAt', 'updatedAt'
+           ]);
+
+      // Only staff of the publishing ministry (or admin) triage an
+      // interest — the business that sent it cannot edit its own status.
+      allow update: if (isMinistryStaffOf(resource.data.ministryCode) || isAdmin())
+        && request.resource.data.opportunityId == resource.data.opportunityId
+        && request.resource.data.ministryCode == resource.data.ministryCode
+        && request.resource.data.registrationNumber == resource.data.registrationNumber
+        && request.resource.data.businessOwnerUserId == resource.data.businessOwnerUserId
+        && request.resource.data.businessOwnerEmail == resource.data.businessOwnerEmail
+        && request.resource.data.businessName == resource.data.businessName
+        && request.resource.data.message == resource.data.message
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.status in ['new', 'reviewed', 'shortlisted', 'declined']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if false;
+    }
   }
 }
