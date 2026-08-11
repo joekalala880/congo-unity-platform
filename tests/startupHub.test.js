@@ -73,7 +73,8 @@ describe("startups — owner drafts, admin approves, same shape as Business Dire
       ownerUserId: OWNER_UID, ownerEmail: OWNER_EMAIL, name: "Test Startup", tagline: "We do things",
       description: "A startup that does things.", industry: "Fintech", province: "Kinshasa", city: "Kinshasa",
       stage: "mvp", founders: [{ name: "Jane Doe", role: "CEO", linkedinUrl: "" }],
-      website: "", logoUrl: "", status: "draft", adminMessage: "", featured: false,
+      website: "", logoUrl: "", teamSize: 0, foundedYear: 0, businessRegistrationNumber: "",
+      status: "draft", adminMessage: "", featured: false,
       createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
       ...overrides,
     };
