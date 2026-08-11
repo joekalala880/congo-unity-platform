@@ -13,17 +13,23 @@ export function stageLabel(value) {
   return STARTUP_STAGES.find((s) => s.value === value)?.label || value;
 }
 
+// "Verification status" at the product level — the field values stay
+// pending_approval/approved/rejected/suspended (plus draft/closed for the
+// owner-only pre-submission/closure states) to avoid rewriting the whole
+// existing owner-drafts lifecycle; only the labels say "Pending"/"Verified"/
+// "Rejected"/"Suspended".
 export const STARTUP_STATUS_LABELS = {
   draft: "Draft",
-  pending_approval: "Pending Approval",
-  approved: "Approved",
+  pending_approval: "Pending",
+  approved: "Verified",
   rejected: "Rejected",
+  suspended: "Suspended",
   closed: "Closed",
 };
 
 export function startupStatusBadgeSuffix(status) {
   if (status === "approved") return "approved";
-  if (status === "rejected") return "rejected";
+  if (status === "rejected" || status === "suspended") return "rejected";
   if (status === "closed") return "closed";
   return "pending";
 }

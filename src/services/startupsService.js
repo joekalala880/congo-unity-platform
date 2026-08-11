@@ -25,14 +25,20 @@ function buildFieldPayload(fields) {
     founders: fields.founders || [],
     website: fields.website || "",
     logoUrl: fields.logoUrl || "",
+    teamSize: Number(fields.teamSize) || 0,
+    foundedYear: Number(fields.foundedYear) || 0,
   };
 }
 
+// businessRegistrationNumber is only ever set at creation time (immutable
+// after — see firestore.rules) since it's the tie to an official
+// businessRegistry record, not day-to-day editable content.
 export async function createStartup(user, fields, { submitForApproval } = {}) {
   const payload = {
     ...buildFieldPayload(fields),
     ownerUserId: user.uid,
     ownerEmail: user.email,
+    businessRegistrationNumber: fields.businessRegistrationNumber || "",
     status: submitForApproval ? "pending_approval" : "draft",
     adminMessage: "",
     featured: false,
