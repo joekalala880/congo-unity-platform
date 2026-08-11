@@ -13,7 +13,53 @@ export const SERVICE_TYPES = {
     label: "Driver's License Services",
     route: "driver-license",
   },
+  police_clearance: {
+    label: "Police Clearance Certificate",
+    route: "police-clearance",
+  },
+  marriage_certificate: {
+    label: "Marriage Certificate Request",
+    route: "marriage-certificate",
+  },
+  death_certificate: {
+    label: "Death Certificate Request",
+    route: "death-certificate",
+  },
+  residence_certificate: {
+    label: "Residence Certificate Request",
+    route: "residence-certificate",
+  },
+  civil_record_correction: {
+    label: "Civil Record Correction Request",
+    route: "civil-record-correction",
+  },
 };
+
+// Mirrors serviceTypeMinistryCode() in firestore.rules exactly — client-
+// side gating (which buttons to show, which dashboard a staffer lands on)
+// must never disagree with what the rules actually allow.
+export function serviceTypeMinistryCode(serviceType) {
+  if (serviceType === "birth_certificate") return "justice";
+  if (serviceType === "passport") return "foreign_affairs";
+  if (serviceType === "driver_license") return "transport";
+  if (["police_clearance", "marriage_certificate", "death_certificate", "residence_certificate", "civil_record_correction"].includes(serviceType)) {
+    return "justice";
+  }
+  return null;
+}
+
+// Justice, Civil Status & Public Safety Platform (V7.0) — the 4 simple
+// civil status types share ONE generic form page (CivilStatusApplication.jsx)
+// rather than 4 near-identical page files, unlike birth_certificate/
+// passport/driver_license which each have enough service-specific fields
+// and conditional logic to warrant their own dedicated page. This list
+// drives that generic page's serviceType-aware field set.
+export const CIVIL_STATUS_SERVICE_TYPES = [
+  "marriage_certificate",
+  "death_certificate",
+  "residence_certificate",
+  "civil_record_correction",
+];
 
 export const STATUS_LABELS = {
   draft: "Draft",
@@ -116,6 +162,39 @@ export const REPLACEMENT_REASONS = [
   { value: "damaged", label: "Damaged" },
 ];
 
+// Police-clearance-specific supporting document types (Justice Platform,
+// V7.0). Digital Identity is a precondition checked against the citizen's
+// profile, same as passport/driver_license — not collected here.
+export const POLICE_CLEARANCE_DOCUMENT_TYPES = [
+  { value: "national_id_or_passport", label: "National ID or Passport", required: true },
+  { value: "proof_of_address", label: "Proof of Address", required: false },
+  { value: "supporting_document", label: "Supporting Document", required: false },
+];
+
+// Civil-status document types — one shared list, since marriage/death/
+// residence/correction requests all ask for broadly the same kind of
+// supporting evidence rather than each needing its own bespoke set.
+export const CIVIL_STATUS_DOCUMENT_TYPES = [
+  { value: "applicant_id", label: "Applicant Identification", required: true },
+  { value: "supporting_record", label: "Supporting Record (e.g. prior certificate, affidavit)", required: false },
+  { value: "supporting_document", label: "Additional Supporting Document", required: false },
+];
+
+export const RELATIONSHIP_TO_DECEASED_OPTIONS = [
+  { value: "spouse", label: "Spouse" },
+  { value: "child", label: "Child" },
+  { value: "parent", label: "Parent" },
+  { value: "sibling", label: "Sibling" },
+  { value: "other_relative", label: "Other Relative" },
+  { value: "legal_representative", label: "Legal Representative" },
+];
+
+export const CORRECTION_RECORD_TYPES = [
+  { value: "birth_certificate", label: "Birth Certificate" },
+  { value: "marriage_certificate", label: "Marriage Certificate" },
+  { value: "death_certificate", label: "Death Certificate" },
+];
+
 // Which document-type list applies to a given serviceType — lets the
 // generic list/detail pages (citizen and admin) render document labels
 // without hardcoding a single service's document set.
@@ -123,4 +202,9 @@ export const DOCUMENT_TYPES_BY_SERVICE = {
   birth_certificate: BIRTH_CERT_DOCUMENT_TYPES,
   passport: PASSPORT_DOCUMENT_TYPES,
   driver_license: DRIVER_LICENSE_DOCUMENT_TYPES,
+  police_clearance: POLICE_CLEARANCE_DOCUMENT_TYPES,
+  marriage_certificate: CIVIL_STATUS_DOCUMENT_TYPES,
+  death_certificate: CIVIL_STATUS_DOCUMENT_TYPES,
+  residence_certificate: CIVIL_STATUS_DOCUMENT_TYPES,
+  civil_record_correction: CIVIL_STATUS_DOCUMENT_TYPES,
 };

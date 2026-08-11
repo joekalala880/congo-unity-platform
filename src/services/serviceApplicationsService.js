@@ -77,6 +77,18 @@ function buildFieldPayload(fields) {
     visionDeclaration: fields.visionDeclaration || "",
     medicalDeclaration: fields.medicalDeclaration || "",
     signature: fields.signature || "",
+    // Civil Status fields (Justice Platform, V7.0) — marriage_certificate/
+    // death_certificate/residence_certificate/civil_record_correction.
+    spouseFullName: fields.spouseFullName || "",
+    marriageDate: fields.marriageDate || "",
+    marriagePlace: fields.marriagePlace || "",
+    deceasedFullName: fields.deceasedFullName || "",
+    dateOfDeath: fields.dateOfDeath || "",
+    placeOfDeath: fields.placeOfDeath || "",
+    relationshipToDeceased: fields.relationshipToDeceased || "",
+    residenceSince: fields.residenceSince || "",
+    correctionRecordType: fields.correctionRecordType || "",
+    correctionDetails: fields.correctionDetails || "",
     // Cloudinary publicId only — never a raw file or a permanently public
     // URL. uploadedAt is a plain client Date rather than serverTimestamp()
     // because Firestore doesn't allow server-timestamp sentinels inside
@@ -97,6 +109,22 @@ export async function listMyApplications(uid) {
   const snapshot = await getDocs(query(collection(db, COLLECTION), where("applicantUserId", "==", uid)));
   return snapshot.docs
     .map((d) => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => (b.updatedAt?.toMillis?.() || 0) - (a.updatedAt?.toMillis?.() || 0));
+}
+
+// Ministry-scoped queue (Justice Ministry Dashboard, V7.0) — unlike
+// AdminServiceApplications.jsx's unconstrained collection() read (safe
+// only for isGovStaff(), which doesn't depend on resource.data), a
+// ministry_staff caller's read permission DOES depend on resource.data
+// (serviceTypeMinistryCode(serviceType)). Firestore can only prove that
+// safe for a query that itself constrains serviceType to values which all
+// map to the caller's own ministry — hence the explicit `in` filter here
+// rather than reading the whole collection client-side.
+export async function listApplicationsByServiceTypes(serviceTypes) {
+  const snapshot = await getDocs(query(collection(db, COLLECTION), where("serviceType", "in", serviceTypes)));
+  return snapshot.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .filter((a) => a.status !== "draft")
     .sort((a, b) => (b.updatedAt?.toMillis?.() || 0) - (a.updatedAt?.toMillis?.() || 0));
 }
 
