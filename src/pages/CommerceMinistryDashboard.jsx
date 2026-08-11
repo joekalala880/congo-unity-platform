@@ -6,7 +6,12 @@ import { listRegistrations } from "../services/businessRegistryService";
 import { listApprovedBusinesses } from "../services/businessesService";
 import { listPublishedJobs } from "../services/jobsService";
 import { listAllLicenses } from "../services/businessLicensesService";
+import { listAllStartups } from "../services/startupsService";
+import { listAllPrograms } from "../services/startupProgramsService";
+import { listAllOpportunities } from "../services/startupOpportunitiesService";
+import { listAllMentorshipRequests } from "../services/startupMentorshipService";
 import { BUSINESS_REGISTRY_STATUS_LABELS } from "../services/registryTypes";
+import { stageLabel } from "../services/startupTypes";
 import "./AdminCrisis.css";
 
 function CommerceMinistryDashboard() {
@@ -16,6 +21,10 @@ function CommerceMinistryDashboard() {
   const [businesses, setBusinesses] = useState([]);
   const [jobs, setJobs] = useState([]);
   const [licenses, setLicenses] = useState([]);
+  const [startups, setStartups] = useState([]);
+  const [startupPrograms, setStartupPrograms] = useState([]);
+  const [startupOpportunities, setStartupOpportunities] = useState([]);
+  const [mentorshipRequests, setMentorshipRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -23,16 +32,27 @@ function CommerceMinistryDashboard() {
     setLoading(true);
     setError("");
     try {
-      const [registrationsData, businessesData, jobsData, licensesData] = await Promise.all([
+      const [
+        registrationsData, businessesData, jobsData, licensesData,
+        startupsData, programsData, opportunitiesData, mentorshipData,
+      ] = await Promise.all([
         listRegistrations(),
         listApprovedBusinesses(),
         listPublishedJobs(),
         listAllLicenses(),
+        listAllStartups(),
+        listAllPrograms(),
+        listAllOpportunities(),
+        listAllMentorshipRequests(),
       ]);
       setRegistrations(registrationsData);
       setBusinesses(businessesData);
       setJobs(jobsData);
       setLicenses(licensesData);
+      setStartups(startupsData);
+      setStartupPrograms(programsData);
+      setStartupOpportunities(opportunitiesData);
+      setMentorshipRequests(mentorshipData);
     } catch (err) {
       console.error("Failed to load Ministry of Commerce Dashboard:", err);
       setError("We couldn't load the dashboard right now. Please try again.");
@@ -88,6 +108,47 @@ function CommerceMinistryDashboard() {
     () => jobs.reduce((sum, j) => sum + (j.applicationCount || 0), 0),
     [jobs]
   );
+
+  // Startup Hub (Phase 5) — same breakdown shape as the registrations
+  // stats above.
+  const startupsByStatus = useMemo(() => {
+    const counts = {};
+    startups.forEach((s) => { counts[s.status] = (counts[s.status] || 0) + 1; });
+    return counts;
+  }, [startups]);
+
+  const startupsByIndustry = useMemo(() => {
+    const counts = {};
+    startups.filter((s) => s.status === "approved").forEach((s) => {
+      const key = s.industry || "Unspecified";
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  }, [startups]);
+
+  const startupsByProvince = useMemo(() => {
+    const counts = {};
+    startups.filter((s) => s.status === "approved").forEach((s) => {
+      const key = s.province || "Unspecified";
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  }, [startups]);
+
+  const startupsByStage = useMemo(() => {
+    const counts = {};
+    startups.filter((s) => s.status === "approved").forEach((s) => {
+      const key = s.stage || "Unspecified";
+      counts[key] = (counts[key] || 0) + 1;
+    });
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  }, [startups]);
+
+  const mentorshipByStatus = useMemo(() => {
+    const counts = {};
+    mentorshipRequests.forEach((r) => { counts[r.status] = (counts[r.status] || 0) + 1; });
+    return counts;
+  }, [mentorshipRequests]);
 
   if (ministryLoading) {
     return <section className="register-section"><p>Checking permissions…</p></section>;
@@ -192,6 +253,64 @@ function CommerceMinistryDashboard() {
                 {registrationsByIndustry.map(([industry, count]) => (
                   <div className="admcrisis-row-inline" key={industry}>
                     <span>{industry}</span>
+                    <span>{count}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="admcrisis-section">
+            <h2>Startup Hub</h2>
+            <div className="admcrisis-stats">
+              <div className="admcrisis-stat"><span>{startupsByStatus.pending_approval || 0}</span>Pending Verification</div>
+              <div className="admcrisis-stat"><span>{startupsByStatus.approved || 0}</span>Verified Startups</div>
+              <div className="admcrisis-stat"><span>{startupsByStatus.suspended || 0}</span>Suspended</div>
+              <div className="admcrisis-stat"><span>{startupPrograms.filter((p) => p.status === "active").length}</span>Active Incubators/Accelerators</div>
+              <div className="admcrisis-stat"><span>{startupOpportunities.filter((o) => o.status === "active").length}</span>Active Grants/Competitions</div>
+              <div className="admcrisis-stat"><span>{mentorshipByStatus.pending || 0}</span>Pending Mentorship Requests</div>
+              <div className="admcrisis-stat"><span>{mentorshipByStatus.accepted || 0}</span>Accepted Mentorships</div>
+            </div>
+            <div className="admcrisis-row-actions">
+              <Link to="/admin/startup-hub"><button type="button">Startup Verification Queue</button></Link>
+            </div>
+
+            <h3>Verified Startups by Industry</h3>
+            {startupsByIndustry.length === 0 ? (
+              <p className="admcrisis-empty">No verified startups yet.</p>
+            ) : (
+              <div className="admcrisis-list">
+                {startupsByIndustry.map(([industry, count]) => (
+                  <div className="admcrisis-row-inline" key={industry}>
+                    <span>{industry}</span>
+                    <span>{count}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <h3>Verified Startups by Province</h3>
+            {startupsByProvince.length === 0 ? (
+              <p className="admcrisis-empty">No verified startups yet.</p>
+            ) : (
+              <div className="admcrisis-list">
+                {startupsByProvince.map(([province, count]) => (
+                  <div className="admcrisis-row-inline" key={province}>
+                    <span>{province}</span>
+                    <span>{count}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <h3>Verified Startups by Stage</h3>
+            {startupsByStage.length === 0 ? (
+              <p className="admcrisis-empty">No verified startups yet.</p>
+            ) : (
+              <div className="admcrisis-list">
+                {startupsByStage.map(([stage, count]) => (
+                  <div className="admcrisis-row-inline" key={stage}>
+                    <span>{stageLabel(stage)}</span>
                     <span>{count}</span>
                   </div>
                 ))}
