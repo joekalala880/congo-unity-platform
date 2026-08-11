@@ -837,7 +837,7 @@ function App() {
         <Route path="/startups/:id" element={<StartupDetails />} />
         <Route path="/startups/:startupId/edit" element={<ProtectedRoute><EditStartup /></ProtectedRoute>} />
         <Route path="/my-startups" element={<ProtectedRoute><MyStartups /></ProtectedRoute>} />
-        <Route path="/admin/startup-hub" element={<ProtectedAdmin><AdminStartupHub /></ProtectedAdmin>} />
+        <Route path="/admin/startup-hub" element={<ProtectedRoute><AdminStartupHub /></ProtectedRoute>} />
 
         <Route path="/investment" element={<InvestmentPortal />} />
         <Route path="/investment/create" element={<ProtectedRoute><CreateInvestmentOpportunity /></ProtectedRoute>} />
