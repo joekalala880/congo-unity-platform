@@ -57,6 +57,46 @@ function GovernmentServices() {
           </Link>
         </div>
 
+        <div className="govsvc-card">
+          <h3>Police Clearance Certificate</h3>
+          <p>
+            Request a Congo Unity police clearance certificate using your verified Digital
+            Identity and supporting documents. This platform does not perform or expose any
+            criminal-record check — approval means approved within this platform's review process.
+          </p>
+          <Link to="/government/services/police-clearance">
+            <button>Start Application</button>
+          </Link>
+        </div>
+
+        <div className="govsvc-card">
+          <h3>Marriage Certificate Request</h3>
+          <Link to="/government/services/marriage-certificate">
+            <button>Start Application</button>
+          </Link>
+        </div>
+
+        <div className="govsvc-card">
+          <h3>Death Certificate Request</h3>
+          <Link to="/government/services/death-certificate">
+            <button>Start Application</button>
+          </Link>
+        </div>
+
+        <div className="govsvc-card">
+          <h3>Residence Certificate Request</h3>
+          <Link to="/government/services/residence-certificate">
+            <button>Start Application</button>
+          </Link>
+        </div>
+
+        <div className="govsvc-card">
+          <h3>Civil Record Correction Request</h3>
+          <Link to="/government/services/civil-record-correction">
+            <button>Start Application</button>
+          </Link>
+        </div>
+
         <div className="govsvc-card govsvc-card-disabled">
           <h3>More services coming soon</h3>
           <p>Additional request workflows will be added here in future updates.</p>
@@ -67,6 +107,9 @@ function GovernmentServices() {
         <Link to="/government/dashboard">My Government Services Dashboard</Link>
         <Link to="/government/applications">View My Applications</Link>
         <Link to="/government/wallet">Digital Document Wallet</Link>
+        <Link to="/legal-aid">Legal Aid Directory</Link>
+        <Link to="/court-directory">Court Directory</Link>
+        <Link to="/public-safety">Public Safety Directory</Link>
       </div>
     </section>
   );

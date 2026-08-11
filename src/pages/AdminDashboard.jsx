@@ -86,6 +86,10 @@ function AdminDashboard() {
         <Link to="/admin/agriculture-hub">Agriculture Hub Administration</Link>
         <Link to="/admin/user-reports">User Reports</Link>
         <Link to="/admin/content-reports">Content Reports (Fraud &amp; Moderation)</Link>
+        <Link to="/admin/justice/dashboard">Justice Ministry Dashboard</Link>
+        <Link to="/admin/legal-aid">Legal Aid Directory Administration</Link>
+        <Link to="/admin/court-directory">Court Directory Administration</Link>
+        <Link to="/admin/public-safety">Public Safety Directory Administration</Link>
       </aside>
 
       <main className="admin-main">

@@ -162,6 +162,9 @@ function MinistryDashboard() {
         <p>{ministry?.description}</p>
         {ministryRole && <p className="admapp-row-meta">Signed in as {MINISTRY_ROLE_LABELS[ministryRole]}</p>}
         <Link to="/ministry/procurement"><button type="button">Procurement Opportunities</button></Link>
+        {ministryCode === "justice" && (
+          <Link to="/admin/justice/dashboard"><button type="button">Justice Ministry Dashboard</button></Link>
+        )}
       </div>
 
       {error && <p className="register-form__error" role="alert">{error}</p>}

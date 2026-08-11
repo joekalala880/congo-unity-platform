@@ -15,6 +15,16 @@ import GovernmentServices from "./pages/GovernmentServices";
 import BirthCertificateApplication from "./pages/BirthCertificateApplication";
 import PassportApplication from "./pages/PassportApplication";
 import DriverLicenseApplication from "./pages/DriverLicenseApplication";
+import PoliceClearanceApplication from "./pages/PoliceClearanceApplication";
+import CivilStatusApplication from "./pages/CivilStatusApplication";
+import VerifyPoliceClearance from "./pages/VerifyPoliceClearance";
+import JusticeMinistryDashboard from "./pages/JusticeMinistryDashboard";
+import LegalAidDirectory from "./pages/LegalAidDirectory";
+import AdminLegalAid from "./pages/AdminLegalAid";
+import CourtDirectory from "./pages/CourtDirectory";
+import AdminCourtDirectory from "./pages/AdminCourtDirectory";
+import PublicSafetyDirectory from "./pages/PublicSafetyDirectory";
+import AdminPublicSafety from "./pages/AdminPublicSafety";
 import GovernmentApplications from "./pages/GovernmentApplications";
 import GovernmentApplicationDetail from "./pages/GovernmentApplicationDetail";
 import VerifyDriverLicense from "./pages/VerifyDriverLicense";
@@ -541,6 +551,61 @@ function App() {
           }
         />
         <Route
+          path="/government/services/police-clearance"
+          element={
+            <ProtectedRoute>
+              <PoliceClearanceApplication />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/government/services/marriage-certificate"
+          element={
+            <ProtectedRoute>
+              <CivilStatusApplication serviceType="marriage_certificate" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/government/services/death-certificate"
+          element={
+            <ProtectedRoute>
+              <CivilStatusApplication serviceType="death_certificate" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/government/services/residence-certificate"
+          element={
+            <ProtectedRoute>
+              <CivilStatusApplication serviceType="residence_certificate" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/government/services/civil-record-correction"
+          element={
+            <ProtectedRoute>
+              <CivilStatusApplication serviceType="civil_record_correction" />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="/verify/police-clearance/:certificateNumber" element={<VerifyPoliceClearance />} />
+        <Route
+          path="/admin/justice/dashboard"
+          element={
+            <ProtectedMinistryStaff>
+              <JusticeMinistryDashboard />
+            </ProtectedMinistryStaff>
+          }
+        />
+        <Route path="/legal-aid" element={<LegalAidDirectory />} />
+        <Route path="/admin/legal-aid" element={<ProtectedRoute><AdminLegalAid /></ProtectedRoute>} />
+        <Route path="/court-directory" element={<CourtDirectory />} />
+        <Route path="/admin/court-directory" element={<ProtectedRoute><AdminCourtDirectory /></ProtectedRoute>} />
+        <Route path="/public-safety" element={<PublicSafetyDirectory />} />
+        <Route path="/admin/public-safety" element={<ProtectedRoute><AdminPublicSafety /></ProtectedRoute>} />
+        <Route
           path="/government/applications"
           element={
             <ProtectedRoute>
@@ -1014,9 +1079,9 @@ function App() {
         <Route
           path="/admin/service-applications/:applicationId"
           element={
-            <ProtectedGovStaff>
+            <ProtectedRoute>
               <AdminServiceApplicationDetail />
-            </ProtectedGovStaff>
+            </ProtectedRoute>
           }
         />
         <Route
