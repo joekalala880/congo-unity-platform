@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { auth } from "../firebase";
 import { createStartup } from "../services/startupsService";
+import { listMyRegistrations } from "../services/businessRegistryService";
 import { STARTUP_STAGES } from "../services/startupTypes";
 import "./CrisisForms.css";
 import "./StartupHubPlatform.css";
@@ -16,6 +17,9 @@ const EMPTY_FIELDS = {
   stage: STARTUP_STAGES[0].value,
   website: "",
   logoUrl: "",
+  teamSize: "",
+  foundedYear: "",
+  businessRegistrationNumber: "",
 };
 
 const MAX_FOUNDERS = 10;
@@ -25,10 +29,18 @@ function CreateStartup() {
   const navigate = useNavigate();
   const [fields, setFields] = useState(EMPTY_FIELDS);
   const [founders, setFounders] = useState([{ ...EMPTY_FOUNDER }]);
+  const [myRegistrations, setMyRegistrations] = useState([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
 
   const user = auth.currentUser;
+
+  useEffect(() => {
+    if (!user) return;
+    listMyRegistrations(user.uid)
+      .then((regs) => setMyRegistrations(regs.filter((r) => r.status === "active")))
+      .catch((err) => console.error("Failed to load your business registrations:", err));
+  }, [user]);
 
   const handleChange = (e) => {
     setFields((prev) => ({ ...prev, [e.target.name]: e.target.value }));
@@ -121,6 +133,21 @@ function CreateStartup() {
 
         <label><span>Province</span><input name="province" value={fields.province} onChange={handleChange} /></label>
         <label><span>City</span><input name="city" value={fields.city} onChange={handleChange} /></label>
+
+        <label><span>Team Size</span><input type="number" min="0" name="teamSize" value={fields.teamSize} onChange={handleChange} /></label>
+        <label><span>Founded Year</span><input type="number" min="0" name="foundedYear" value={fields.foundedYear} onChange={handleChange} /></label>
+
+        {myRegistrations.length > 0 && (
+          <label className="crisisform-full">
+            <span>Link to a Registered Business (optional)</span>
+            <select name="businessRegistrationNumber" value={fields.businessRegistrationNumber} onChange={handleChange}>
+              <option value="">None</option>
+              {myRegistrations.map((r) => (
+                <option key={r.registrationNumber} value={r.registrationNumber}>{r.businessName} ({r.registrationNumber})</option>
+              ))}
+            </select>
+          </label>
+        )}
 
         <div className="crisisform-full">
           <h3>Founders</h3>

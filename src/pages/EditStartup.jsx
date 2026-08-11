@@ -4,6 +4,9 @@ import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../firebase";
 import { closeStartup, getStartup, submitStartupForApproval, updateStartupContent } from "../services/startupsService";
 import { STARTUP_STAGES, STARTUP_STATUS_LABELS } from "../services/startupTypes";
+import StartupFounderManager from "../components/StartupFounderManager";
+import StartupStaffManager from "../components/StartupStaffManager";
+import StartupMentorshipPanel from "../components/StartupMentorshipPanel";
 import "./CrisisForms.css";
 import "./StartupHubPlatform.css";
 
@@ -42,6 +45,8 @@ function EditStartup() {
             stage: data.stage || STARTUP_STAGES[0].value,
             website: data.website || "",
             logoUrl: data.logoUrl || "",
+            teamSize: data.teamSize || "",
+            foundedYear: data.foundedYear || "",
           });
           setFounders(data.founders?.length ? data.founders : [{ ...EMPTY_FOUNDER }]);
         }
@@ -163,8 +168,15 @@ function EditStartup() {
         <label><span>Province</span><input name="province" value={fields.province} onChange={handleChange} /></label>
         <label><span>City</span><input name="city" value={fields.city} onChange={handleChange} /></label>
 
+        <label><span>Team Size</span><input type="number" min="0" name="teamSize" value={fields.teamSize} onChange={handleChange} /></label>
+        <label><span>Founded Year</span><input type="number" min="0" name="foundedYear" value={fields.foundedYear} onChange={handleChange} /></label>
+
+        {startup.businessRegistrationNumber && (
+          <label><span>Linked Business Registration</span><input value={startup.businessRegistrationNumber} disabled /></label>
+        )}
+
         <div className="crisisform-full">
-          <h3>Founders</h3>
+          <h3>Founders (display info)</h3>
           {founders.map((founder, index) => (
             <div className="startup-founder-row" key={index}>
               <input type="text" placeholder="Name" value={founder.name} onChange={(e) => updateFounder(index, "name", e.target.value)} />
@@ -187,6 +199,10 @@ function EditStartup() {
           <Link to="/my-startups"><button type="button">Back to My Startups</button></Link>
         </div>
       </form>
+
+      <StartupFounderManager startup={startup} owner={user} />
+      <StartupStaffManager startup={startup} owner={user} />
+      <StartupMentorshipPanel startup={startup} owner={user} />
     </section>
   );
 }

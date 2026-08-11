@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
-import { auth } from "../firebase";
+import { addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { auth, db } from "../firebase";
 import { listApprovedStartups } from "../services/startupsService";
 import { listActivePrograms } from "../services/startupProgramsService";
 import { listActiveOpportunities } from "../services/startupOpportunitiesService";
 import { getMyMentorProfile, listActiveMentors, saveMyMentorProfile } from "../services/mentorsService";
+import { listMentorshipRequestsForMentor, respondToMentorshipRequest } from "../services/startupMentorshipService";
+import { listMyFounderInvites, respondToFounderInvite } from "../services/startupFounderLinksService";
 import {
   STARTUP_STAGES,
   programTypeLabel,
@@ -37,6 +40,10 @@ function StartupHub() {
   const [showMentorForm, setShowMentorForm] = useState(false);
   const [savingMentor, setSavingMentor] = useState(false);
 
+  const [mentorshipRequests, setMentorshipRequests] = useState([]);
+  const [founderInvites, setFounderInvites] = useState([]);
+  const [savedOpportunityIds, setSavedOpportunityIds] = useState({});
+
   const loadAll = useCallback(async (uid) => {
     setLoading(true);
     setError("");
@@ -60,7 +67,19 @@ function StartupHub() {
           setMentorExpertise(mentorProfile.expertise || "");
           setMentorBio(mentorProfile.bio || "");
           setMentorContact(mentorProfile.contactMethod || "");
+          setMentorshipRequests(await listMentorshipRequestsForMentor(uid));
         }
+        setFounderInvites((await listMyFounderInvites(uid)).filter((i) => i.status === "pending"));
+
+        const savedSnap = await getDocs(
+          query(collection(db, "savedItems"), where("userEmail", "==", auth.currentUser.email), where("type", "==", "startup_opportunity"))
+        );
+        const savedMap = {};
+        savedSnap.docs.forEach((d) => {
+          const data = d.data();
+          if (data.removed !== true) savedMap[data.opportunityId] = d.id;
+        });
+        setSavedOpportunityIds(savedMap);
       }
     } catch (err) {
       console.error("Failed to load Startup Hub:", err);
@@ -90,6 +109,59 @@ function StartupHub() {
       return true;
     });
   }, [startups, search, industryFilter, provinceFilter, stageFilter]);
+
+  const toggleSaveOpportunity = async (opportunity) => {
+    if (!user) {
+      alert("Please log in to save opportunities.");
+      return;
+    }
+    try {
+      const savedId = savedOpportunityIds[opportunity.id];
+      if (savedId) {
+        await updateDoc(doc(db, "savedItems", savedId), { removed: true });
+        setSavedOpportunityIds((prev) => {
+          const next = { ...prev };
+          delete next[opportunity.id];
+          return next;
+        });
+      } else {
+        const ref = await addDoc(collection(db, "savedItems"), {
+          userEmail: user.email,
+          type: "startup_opportunity",
+          opportunityId: opportunity.id,
+          title: opportunity.name,
+          description: opportunityTypeLabel(opportunity.opportunityType),
+          link: "/startups",
+          removed: false,
+          createdAt: serverTimestamp(),
+        });
+        setSavedOpportunityIds((prev) => ({ ...prev, [opportunity.id]: ref.id }));
+      }
+    } catch (err) {
+      console.error("Failed to save/unsave opportunity:", err);
+      setError("Couldn't update your saved items. Please try again.");
+    }
+  };
+
+  const respondMentorship = async (mentorshipRequest, accept) => {
+    try {
+      await respondToMentorshipRequest(user, mentorshipRequest, accept);
+      await loadAll(user.uid);
+    } catch (err) {
+      console.error("Failed to respond to mentorship request:", err);
+      setError("Couldn't update this request. Please try again.");
+    }
+  };
+
+  const respondFounderInvite = async (invite, accept) => {
+    try {
+      await respondToFounderInvite(invite.startupId, user.uid, accept);
+      await loadAll(user.uid);
+    } catch (err) {
+      console.error("Failed to respond to founder invite:", err);
+      setError("Couldn't update this invite. Please try again.");
+    }
+  };
 
   const submitMentorProfile = async (e) => {
     e.preventDefault();
@@ -136,6 +208,32 @@ function StartupHub() {
 
       {error && <p className="register-form__error" role="alert">{error}</p>}
 
+      {founderInvites.length > 0 && (
+        <div className="card">
+          <h3>Founder Invites</h3>
+          {founderInvites.map((invite) => (
+            <div className="startup-actions" key={invite.id}>
+              <span>You've been invited as a founder of a startup.</span>
+              <button type="button" onClick={() => respondFounderInvite(invite, true)}>Accept</button>
+              <button type="button" onClick={() => respondFounderInvite(invite, false)}>Decline</button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {myMentorProfile && mentorshipRequests.filter((r) => r.status === "pending").length > 0 && (
+        <div className="card">
+          <h3>Mentorship Requests</h3>
+          {mentorshipRequests.filter((r) => r.status === "pending").map((req) => (
+            <div className="startup-actions" key={req.id}>
+              <span>{req.startupName} requested mentorship: "{req.message}"</span>
+              <button type="button" onClick={() => respondMentorship(req, true)}>Accept</button>
+              <button type="button" onClick={() => respondMentorship(req, false)}>Decline</button>
+            </div>
+          ))}
+        </div>
+      )}
+
       {showMentorForm && (
         <form className="register-form crisisform" onSubmit={submitMentorProfile}>
           <label><span>Name</span><input value={mentorName} onChange={(e) => setMentorName(e.target.value)} /></label>
@@ -168,6 +266,7 @@ function StartupHub() {
           {filteredStartups.map((s) => (
             <div className="card" key={s.id}>
               <span className="startup-badge">{stageLabel(s.stage)}</span>
+              <span className="startup-badge">✓ Verified</span>
               <h3>{s.name}</h3>
               <p>{s.tagline}</p>
               <p><strong>Industry:</strong> {s.industry} {s.city && `· ${s.city}, ${s.province}`}</p>
@@ -206,6 +305,11 @@ function StartupHub() {
               <p>{o.description}</p>
               {o.deadline && <p><strong>Deadline:</strong> {o.deadline}</p>}
               {o.applicationUrl && <p><a href={o.applicationUrl} target="_blank" rel="noopener noreferrer">Apply / Learn More</a></p>}
+              {user && (
+                <button type="button" onClick={() => toggleSaveOpportunity(o)}>
+                  {savedOpportunityIds[o.id] ? "Unsave" : "Save"}
+                </button>
+              )}
             </div>
           ))}
         </div>

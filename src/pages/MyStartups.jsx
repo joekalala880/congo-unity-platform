@@ -66,6 +66,9 @@ function MyStartups() {
               {startup.status === "rejected" && startup.adminMessage && (
                 <p><strong>Rejected:</strong> {startup.adminMessage}</p>
               )}
+              {startup.status === "suspended" && startup.adminMessage && (
+                <p><strong>Suspended:</strong> {startup.adminMessage}</p>
+              )}
               <div className="startup-actions">
                 {startup.status === "approved" && (
                   <Link to={`/startups/${startup.id}`}><button type="button">View</button></Link>
