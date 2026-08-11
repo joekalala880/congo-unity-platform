@@ -3966,10 +3966,24 @@ service cloud.firestore {
       return request.resource.data.resourceType in ['lawyer', 'legal_clinic', 'ngo', 'other'];
     }
 
+    // Owner-scoped self-service, layered on top of the admin/Justice-managed
+    // baseline above — same status-machine shape as businesses (draft/
+    // pending_approval/approved), adapted: `isActive` (public visibility)
+    // stays exclusively admin/Justice-controlled so a citizen can never
+    // self-publish; `submissionStatus` is the citizen-visible review state,
+    // and self-updates are hard-pinned to submissionStatus == 'pending_review'
+    // so an owner can resubmit after rejection but can never write
+    // 'approved' themselves (self-escalation blocked, same as the V7.0
+    // serviceApplications triage/decide split). ownerUserId is optional and
+    // absent on admin/Justice-created entries (unclaimed, admin-managed).
     match /legalAidResources/{resourceId} {
-      allow read: if resource.data.isActive == true || isAdmin() || isMinistryStaffOf('justice');
+      allow read: if resource.data.isActive == true
+        || isAdmin()
+        || isMinistryStaffOf('justice')
+        || (isSignedIn() && resource.data.get('ownerUserId', null) == request.auth.uid);
 
-      allow create: if (isAdmin() || isMinistryStaffOf('justice'))
+      allow create: if (
+        (isAdmin() || isMinistryStaffOf('justice'))
         && isNonEmptyString(request.resource.data.name)
         && isValidLegalAidType()
         && request.resource.data.isActive is bool
@@ -3978,17 +3992,92 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
              'resourceType', 'name', 'description', 'province', 'city',
              'address', 'phone', 'email', 'website', 'servicesOffered', 'feesInfo', 'isActive',
-             'createdBy', 'createdAt', 'updatedAt'
-           ]);
+             'createdBy', 'createdAt', 'updatedAt',
+             'ownerUserId', 'ownerEmail', 'submissionStatus', 'reviewNotes'
+           ])
+      ) || (
+        isSignedIn()
+        && request.resource.data.ownerUserId == request.auth.uid
+        && request.resource.data.ownerEmail == request.auth.token.email
+        && isNonEmptyString(request.resource.data.name)
+        && isValidLegalAidType()
+        && request.resource.data.isActive == false
+        && request.resource.data.submissionStatus == 'pending_review'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'resourceType', 'name', 'description', 'province', 'city',
+             'address', 'phone', 'email', 'website', 'servicesOffered', 'feesInfo', 'isActive',
+             'createdAt', 'updatedAt', 'ownerUserId', 'ownerEmail', 'submissionStatus', 'reviewNotes'
+           ])
+      );
 
-      allow update: if (isAdmin() || isMinistryStaffOf('justice'))
+      allow update: if (
+        (isAdmin() || isMinistryStaffOf('justice'))
         && request.resource.data.createdAt == resource.data.createdAt
         && isValidLegalAidType()
         && request.resource.data.isActive is bool
         && request.resource.data.keys().hasOnly([
              'resourceType', 'name', 'description', 'province', 'city',
              'address', 'phone', 'email', 'website', 'servicesOffered', 'feesInfo', 'isActive',
-             'createdBy', 'createdAt', 'updatedAt'
+             'createdBy', 'createdAt', 'updatedAt',
+             'ownerUserId', 'ownerEmail', 'submissionStatus', 'reviewNotes'
+           ])
+      ) || (
+        isSignedIn()
+        && resource.data.get('ownerUserId', null) == request.auth.uid
+        && request.resource.data.ownerUserId == resource.data.ownerUserId
+        && request.resource.data.ownerEmail == resource.data.ownerEmail
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.isActive == resource.data.isActive
+        && request.resource.data.submissionStatus == 'pending_review'
+        && isValidLegalAidType()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+             'resourceType', 'name', 'description', 'province', 'city',
+             'address', 'phone', 'email', 'website', 'servicesOffered', 'feesInfo',
+             'submissionStatus', 'updatedAt'
+           ])
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // legalAidResourceClaims — a citizen requests ownership of an existing
+    // admin/Justice-created (unowned) listing; Justice staff/admin review
+    // and, on approval, separately update the target legalAidResources doc's
+    // ownerUserId (via the staff branch above). Claimant cannot self-approve
+    // — only the isAdmin()/isMinistryStaffOf('justice') branch can transition
+    // status out of 'pending'.
+    match /legalAidResourceClaims/{claimId} {
+      allow read: if isAdmin()
+        || isMinistryStaffOf('justice')
+        || (isSignedIn() && resource.data.requestedByUid == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.requestedByUid == request.auth.uid
+        && request.resource.data.requestedByEmail == request.auth.token.email
+        && request.resource.data.resourceId is string
+        && get(/databases/$(database)/documents/legalAidResources/$(request.resource.data.resourceId)).data.get('ownerUserId', null) == null
+        && isNonEmptyString(request.resource.data.note)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'resourceId', 'requestedByUid', 'requestedByEmail', 'note',
+             'status', 'reviewedBy', 'reviewNotes', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (isAdmin() || isMinistryStaffOf('justice'))
+        && request.resource.data.resourceId == resource.data.resourceId
+        && request.resource.data.requestedByUid == resource.data.requestedByUid
+        && request.resource.data.requestedByEmail == resource.data.requestedByEmail
+        && request.resource.data.note == resource.data.note
+        && request.resource.data.createdAt == resource.data.createdAt
+        && resource.data.status == 'pending'
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.keys().hasOnly([
+             'resourceId', 'requestedByUid', 'requestedByEmail', 'note',
+             'status', 'reviewedBy', 'reviewNotes', 'createdAt', 'updatedAt'
            ]);
 
       allow delete: if isAdmin();
