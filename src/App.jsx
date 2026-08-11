@@ -20,6 +20,7 @@ import CivilStatusApplication from "./pages/CivilStatusApplication";
 import VerifyPoliceClearance from "./pages/VerifyPoliceClearance";
 import JusticeMinistryDashboard from "./pages/JusticeMinistryDashboard";
 import LegalAidDirectory from "./pages/LegalAidDirectory";
+import MyLegalAidListings from "./pages/MyLegalAidListings";
 import AdminLegalAid from "./pages/AdminLegalAid";
 import CourtDirectory from "./pages/CourtDirectory";
 import AdminCourtDirectory from "./pages/AdminCourtDirectory";
@@ -600,6 +601,7 @@ function App() {
           }
         />
         <Route path="/legal-aid" element={<LegalAidDirectory />} />
+        <Route path="/legal-aid/my-listings" element={<ProtectedRoute><MyLegalAidListings /></ProtectedRoute>} />
         <Route path="/admin/legal-aid" element={<ProtectedRoute><AdminLegalAid /></ProtectedRoute>} />
         <Route path="/court-directory" element={<CourtDirectory />} />
         <Route path="/admin/court-directory" element={<ProtectedRoute><AdminCourtDirectory /></ProtectedRoute>} />
