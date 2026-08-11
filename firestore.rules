@@ -2127,7 +2127,7 @@ service cloud.firestore {
             isSignedIn()
             && request.resource.data.type in [
                  'New Message', 'New Follower', 'Job Application Update',
-                 'New Applicant Received',
+                 'New Applicant Received', 'Mentorship Request', 'Mentorship Update',
                  'RSVP Confirmed', 'Event Updated', 'Event Cancelled',
                  'License Expiration Reminder', 'Document Expiration Reminder',
                  'Application Submitted'
@@ -3045,16 +3045,39 @@ service cloud.firestore {
       return request.resource.data.stage in ['idea', 'mvp', 'early_revenue', 'growth', 'scaling'];
     }
 
+    // Business/Economy Platform V6.0 Phase 5 (expanded) — an "editor"
+    // entry in startupStaff, active status, scoped to THIS startup. Same
+    // exists()+get() shape as isMinistryStaffOf(), just keyed by a
+    // deterministic startupStaff doc ID instead of a profile field.
+    function isActiveStartupStaff(startupId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/startupStaff/$(startupId + '_' + request.auth.uid))
+        && get(/databases/$(database)/documents/startupStaff/$(startupId + '_' + request.auth.uid)).data.status == 'active';
+    }
+
     // Deliberately the SAME owner-drafts/admin-approves shape as the
     // `businesses` collection (Business Directory) — a startup profile is
     // conceptually the same kind of record, just not tied to an official
-    // businessRegistry registration. Founders are an embedded list (capped)
-    // rather than a separate collection — a founder's own "profile" is
-    // already their congoleseProfiles/candidateProfiles record.
+    // businessRegistry registration. Founders are an embedded list (capped,
+    // free-text display info only) rather than a separate collection —
+    // linking a founder to their REAL citizen profile, with consent, is a
+    // separate collection (startupFounderLinks, below) so a startup owner
+    // can never publish someone else's profile without that person opting in.
+    //
+    // Verification is "Pending" (pending_approval) / "Verified" (approved) /
+    // "Rejected" (rejected) / "Suspended" (suspended) at the product level —
+    // the field VALUES stay pending_approval/approved/rejected/suspended
+    // (plus draft/closed for the owner-only pre-submission/closure states)
+    // to avoid rewriting the whole existing owner-drafts lifecycle and its
+    // tests; only the user-facing labels say "Verified"/"Suspended".
+    // Commerce ministry staff can now review alongside admin — same
+    // "admin trumps everything, ministry staff widened in" convention used
+    // throughout this platform (businessRegistry, businessLicenses, etc.).
     match /startups/{startupId} {
       allow read: if resource.data.status == 'approved'
         || isAdmin()
-        || (isSignedIn() && resource.data.ownerUserId == request.auth.uid);
+        || isMinistryStaffOf('commerce')
+        || (isSignedIn() && (resource.data.ownerUserId == request.auth.uid || isActiveStartupStaff(startupId)));
 
       allow create: if isSignedIn()
         && request.resource.data.ownerUserId == request.auth.uid
@@ -3064,6 +3087,12 @@ service cloud.firestore {
         && isValidStartupStage()
         && request.resource.data.founders is list
         && request.resource.data.founders.size() <= 10
+        && request.resource.data.teamSize is int && request.resource.data.teamSize >= 0
+        && request.resource.data.foundedYear is int && request.resource.data.foundedYear >= 0
+        && (
+          request.resource.data.businessRegistrationNumber == ''
+          || get(/databases/$(database)/documents/businessRegistry/$(request.resource.data.businessRegistrationNumber)).data.ownerUserId == request.auth.uid
+        )
         && request.resource.data.status in ['draft', 'pending_approval']
         && request.resource.data.featured == false
         && request.resource.data.adminMessage == ''
@@ -3072,33 +3101,189 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly([
              'ownerUserId', 'ownerEmail', 'name', 'tagline', 'description', 'industry',
              'province', 'city', 'stage', 'founders', 'website', 'logoUrl',
+             'teamSize', 'foundedYear', 'businessRegistrationNumber',
              'status', 'adminMessage', 'featured', 'createdAt', 'updatedAt'
            ]);
 
-      allow update: if isAdmin()
+      allow update: if (
+          (isAdmin() || isMinistryStaffOf('commerce'))
+          && request.resource.data.ownerUserId == resource.data.ownerUserId
+          && request.resource.data.name == resource.data.name
+          && request.resource.data.description == resource.data.description
+          && request.resource.data.createdAt == resource.data.createdAt
+          && resource.data.status in ['pending_approval', 'approved', 'suspended']
+          && request.resource.data.status in ['approved', 'rejected', 'suspended']
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'adminMessage', 'featured', 'updatedAt'])
+        )
         || (
-          isSignedIn() && resource.data.ownerUserId == request.auth.uid
+          isSignedIn() && (resource.data.ownerUserId == request.auth.uid || isActiveStartupStaff(startupId))
           && request.resource.data.ownerUserId == resource.data.ownerUserId
           && request.resource.data.ownerEmail == resource.data.ownerEmail
           && request.resource.data.createdAt == resource.data.createdAt
           && request.resource.data.featured == resource.data.featured
+          && request.resource.data.businessRegistrationNumber == resource.data.businessRegistrationNumber
           && isValidStartupStage()
           && request.resource.data.founders is list
           && request.resource.data.founders.size() <= 10
+          && request.resource.data.teamSize is int && request.resource.data.teamSize >= 0
+          && request.resource.data.foundedYear is int && request.resource.data.foundedYear >= 0
           && (
             (resource.data.status == 'draft' && request.resource.data.status in ['draft', 'pending_approval'])
             || (resource.data.status == 'pending_approval' && request.resource.data.status == 'pending_approval')
             || (resource.data.status == 'approved' && request.resource.data.status in ['approved', 'closed'])
+            || (resource.data.status == 'suspended' && request.resource.data.status in ['suspended', 'closed'])
             || (resource.data.status == 'closed' && request.resource.data.status == 'closed')
           )
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
                'name', 'tagline', 'description', 'industry', 'province', 'city', 'stage',
-               'founders', 'website', 'logoUrl', 'status', 'updatedAt'
+               'founders', 'website', 'logoUrl', 'teamSize', 'foundedYear', 'status', 'updatedAt'
              ])
         );
 
       allow delete: if isAdmin()
         || (isSignedIn() && resource.data.ownerUserId == request.auth.uid && resource.data.status == 'draft');
+    }
+
+    // ---------- startupFounderLinks ----------
+    // Consent-based linking of a startup to a REAL citizen profile — the
+    // startup owner invites, but only the invited founder can accept (or
+    // decline). Only 'accepted' links are meant to be shown publicly (the
+    // client filters for that; this collection never duplicates the
+    // founder's own profile fields, it only records the relationship).
+    // Doc ID `startupId_founderUserId` — dedupes, one link per founder
+    // per startup.
+    match /startupFounderLinks/{linkId} {
+      allow read: if isAdmin() || isMinistryStaffOf('commerce')
+        || (isSignedIn() && (resource.data.founderUserId == request.auth.uid || resource.data.invitedBy == request.auth.uid));
+
+      allow create: if isSignedIn()
+        && linkId == request.resource.data.startupId + '_' + request.resource.data.founderUserId
+        && request.resource.data.invitedBy == request.auth.uid
+        && get(/databases/$(database)/documents/startups/$(request.resource.data.startupId)).data.ownerUserId == request.auth.uid
+        && isNonEmptyString(request.resource.data.founderUserId)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'startupId', 'founderUserId', 'invitedBy', 'status', 'createdAt', 'updatedAt'
+           ]);
+
+      // Only the invited founder can accept/decline — the inviting owner
+      // can never flip this themselves, which is the whole point of consent.
+      allow update: if isSignedIn() && resource.data.founderUserId == request.auth.uid
+        && request.resource.data.startupId == resource.data.startupId
+        && request.resource.data.founderUserId == resource.data.founderUserId
+        && request.resource.data.invitedBy == resource.data.invitedBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && resource.data.status == 'pending'
+        && request.resource.data.status in ['accepted', 'declined']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      // Either party can end the relationship — the owner revoking an
+      // invite/removing a founder, or the founder removing themselves.
+      allow delete: if isAdmin()
+        || (isSignedIn() && (resource.data.invitedBy == request.auth.uid || resource.data.founderUserId == request.auth.uid));
+    }
+
+    // ---------- startupStaff ----------
+    // Same shape as businessStaff — owner manages a roster of uids with
+    // edit rights on the startup profile (isActiveStartupStaff() above),
+    // never verification rights (Commerce/admin only, see startups.update).
+    match /startupStaff/{staffEntryId} {
+      allow read: if isAdmin() || isMinistryStaffOf('commerce')
+        || (isSignedIn() && (resource.data.ownerUserId == request.auth.uid || resource.data.staffUserId == request.auth.uid));
+
+      allow create: if isSignedIn()
+        && staffEntryId == request.resource.data.startupId + '_' + request.resource.data.staffUserId
+        && request.resource.data.ownerUserId == request.auth.uid
+        && get(/databases/$(database)/documents/startups/$(request.resource.data.startupId)).data.ownerUserId == request.auth.uid
+        && isNonEmptyString(request.resource.data.staffUserId)
+        && isNonEmptyString(request.resource.data.staffName)
+        && request.resource.data.role == 'editor'
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'startupId', 'ownerUserId', 'staffUserId', 'staffName', 'role', 'status', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if isSignedIn() && resource.data.ownerUserId == request.auth.uid
+        && request.resource.data.startupId == resource.data.startupId
+        && request.resource.data.ownerUserId == resource.data.ownerUserId
+        && request.resource.data.staffUserId == resource.data.staffUserId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.role == 'editor'
+        && request.resource.data.status in ['active', 'inactive']
+        && request.resource.data.keys().hasOnly([
+             'startupId', 'ownerUserId', 'staffUserId', 'staffName', 'role', 'status', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin() || (isSignedIn() && resource.data.ownerUserId == request.auth.uid);
+    }
+
+    // ---------- startupMentorshipRequests ----------
+    // The startup owner requests mentorship FROM a mentor; only the mentor
+    // can accept/decline (mirrors startupFounderLinks' consent shape, just
+    // the other direction of who's requesting vs who's responding). Doc ID
+    // `startupId_mentorUserId` dedupes to one active request per pairing.
+    match /startupMentorshipRequests/{requestId} {
+      allow read: if isAdmin() || isMinistryStaffOf('commerce')
+        || (isSignedIn() && (resource.data.startupOwnerUserId == request.auth.uid || resource.data.mentorUserId == request.auth.uid));
+
+      allow create: if isSignedIn()
+        && requestId == request.resource.data.startupId + '_' + request.resource.data.mentorUserId
+        && request.resource.data.startupOwnerUserId == request.auth.uid
+        && get(/databases/$(database)/documents/startups/$(request.resource.data.startupId)).data.ownerUserId == request.auth.uid
+        && request.resource.data.startupName
+             == get(/databases/$(database)/documents/startups/$(request.resource.data.startupId)).data.name
+        && request.resource.data.startupOwnerEmail == request.auth.token.email
+        && get(/databases/$(database)/documents/mentors/$(request.resource.data.mentorUserId)).data.status == 'active'
+        && isNonEmptyString(request.resource.data.mentorName)
+        && isNonEmptyString(request.resource.data.message)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'startupId', 'startupName', 'startupOwnerUserId', 'startupOwnerEmail',
+             'mentorUserId', 'mentorName', 'message', 'status', 'createdAt', 'updatedAt'
+           ]);
+
+      // Only the mentor being asked can accept/decline — the startup owner
+      // who sent the request can never flip it themselves.
+      allow update: if isSignedIn() && resource.data.mentorUserId == request.auth.uid
+        && request.resource.data.startupId == resource.data.startupId
+        && request.resource.data.startupName == resource.data.startupName
+        && request.resource.data.startupOwnerUserId == resource.data.startupOwnerUserId
+        && request.resource.data.startupOwnerEmail == resource.data.startupOwnerEmail
+        && request.resource.data.mentorUserId == resource.data.mentorUserId
+        && request.resource.data.mentorName == resource.data.mentorName
+        && request.resource.data.message == resource.data.message
+        && request.resource.data.createdAt == resource.data.createdAt
+        && resource.data.status == 'pending'
+        && request.resource.data.status in ['accepted', 'declined']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if false;
+    }
+
+    // ---------- startupAuditLogs ----------
+    // Append-only, same shape as businessAuditLogs — logs Commerce ministry
+    // (or admin) verification decisions (verify/reject/suspend/reinstate).
+    match /startupAuditLogs/{logId} {
+      allow read: if isAdmin() || isMinistryStaffOf('commerce');
+
+      allow create: if (isMinistryStaffOf('commerce') || isAdmin())
+        && request.resource.data.adminId == request.auth.uid
+        && isNonEmptyString(request.resource.data.action)
+        && isNonEmptyString(request.resource.data.targetType)
+        && isNonEmptyString(request.resource.data.targetId)
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'action', 'targetType', 'targetId', 'adminId', 'adminEmail', 'details', 'createdAt'
+           ]);
+
+      allow update: if false;
+      allow delete: if false;
     }
 
     // startupPrograms (incubators/accelerators/mentorship programs) and
