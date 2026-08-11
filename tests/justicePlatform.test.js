@@ -362,3 +362,219 @@ describe("Justice public reference directories — admin-managed, public if acti
     );
   });
 });
+
+function selfListingPayload(overrides = {}) {
+  return {
+    resourceType: "lawyer", name: "Owner Self Listing", description: "", province: "Kinshasa", city: "Kinshasa",
+    address: "", phone: "", email: "", website: "", servicesOffered: "", feesInfo: "",
+    isActive: false, ownerUserId: OWNER_UID, ownerEmail: OWNER_EMAIL,
+    submissionStatus: "pending_review", reviewNotes: "",
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    ...overrides,
+  };
+}
+
+async function seedSelfListing(overrides = {}) {
+  let resourceId;
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const ref = await addDoc(collection(context.firestore(), "legalAidResources"), selfListingPayload(overrides));
+    resourceId = ref.id;
+  });
+  return resourceId;
+}
+
+async function seedUnclaimedListing(overrides = {}) {
+  let resourceId;
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const ref = await addDoc(collection(context.firestore(), "legalAidResources"), {
+      resourceType: "lawyer", name: "Admin-Managed Listing", description: "", province: "Kinshasa", city: "Kinshasa",
+      address: "", phone: "", email: "", website: "", servicesOffered: "", feesInfo: "",
+      isActive: true, createdBy: JUSTICE_STAFF_UID, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      ...overrides,
+    });
+    resourceId = ref.id;
+  });
+  return resourceId;
+}
+
+describe("legalAidResources — self-service ownership, self-escalation prevention", () => {
+  it("a citizen can self-submit a listing as pending review, not publicly visible", async () => {
+    await assertSucceeds(addDoc(collection(ownerDb(), "legalAidResources"), selfListingPayload()));
+  });
+
+  it("a citizen cannot self-publish (isActive true) on create", async () => {
+    await assertFails(
+      addDoc(collection(ownerDb(), "legalAidResources"), selfListingPayload({ isActive: true }))
+    );
+  });
+
+  it("a citizen cannot self-approve (submissionStatus approved) on create", async () => {
+    await assertFails(
+      addDoc(collection(ownerDb(), "legalAidResources"), selfListingPayload({ submissionStatus: "approved" }))
+    );
+  });
+
+  it("owner can read their own pending listing; a stranger cannot", async () => {
+    const resourceId = await seedSelfListing();
+    await assertSucceeds(getDoc(doc(ownerDb(), "legalAidResources", resourceId)));
+    await assertFails(getDoc(doc(strangerDb(), "legalAidResources", resourceId)));
+  });
+
+  it("owner can edit content on their own pending listing (resubmit)", async () => {
+    const resourceId = await seedSelfListing();
+    await assertSucceeds(
+      updateDoc(doc(ownerDb(), "legalAidResources", resourceId), {
+        description: "Updated description", submissionStatus: "pending_review", updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  it("owner cannot self-activate (isActive) on update", async () => {
+    const resourceId = await seedSelfListing();
+    await assertFails(
+      updateDoc(doc(ownerDb(), "legalAidResources", resourceId), { isActive: true, updatedAt: serverTimestamp() })
+    );
+  });
+
+  it("owner cannot self-approve (submissionStatus) on update", async () => {
+    const resourceId = await seedSelfListing();
+    await assertFails(
+      updateDoc(doc(ownerDb(), "legalAidResources", resourceId), { submissionStatus: "approved", updatedAt: serverTimestamp() })
+    );
+  });
+
+  it("a stranger cannot edit another citizen's pending listing", async () => {
+    const resourceId = await seedSelfListing();
+    await assertFails(
+      updateDoc(doc(strangerDb(), "legalAidResources", resourceId), { description: "hijacked", updatedAt: serverTimestamp() })
+    );
+  });
+
+  it("Justice staff can approve a submission (publishes it); health staff cannot", async () => {
+    const resourceId = await seedSelfListing();
+    await assertFails(
+      updateDoc(doc(healthStaffDb(), "legalAidResources", resourceId), {
+        submissionStatus: "approved", isActive: true, updatedAt: serverTimestamp(),
+      })
+    );
+    await assertSucceeds(
+      updateDoc(doc(justiceStaffDb(), "legalAidResources", resourceId), {
+        submissionStatus: "approved", isActive: true, updatedAt: serverTimestamp(),
+      })
+    );
+    await assertSucceeds(getDoc(doc(anonDb(), "legalAidResources", resourceId)));
+  });
+
+  it("Justice staff can reject a submission with a review note", async () => {
+    const resourceId = await seedSelfListing();
+    await assertSucceeds(
+      updateDoc(doc(justiceStaffDb(), "legalAidResources", resourceId), {
+        submissionStatus: "rejected", isActive: false, reviewNotes: "Missing bar registration number.", updatedAt: serverTimestamp(),
+      })
+    );
+  });
+});
+
+describe("legalAidResourceClaims — claim flow, self-escalation prevention", () => {
+  it("a citizen can request a claim on an unowned active listing", async () => {
+    const resourceId = await seedUnclaimedListing();
+    await assertSucceeds(
+      addDoc(collection(ownerDb(), "legalAidResourceClaims"), {
+        resourceId, requestedByUid: OWNER_UID, requestedByEmail: OWNER_EMAIL,
+        note: "This is my law practice.", status: "pending", reviewedBy: "", reviewNotes: "",
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  it("a citizen cannot claim a listing that already has an owner", async () => {
+    const resourceId = await seedSelfListing({ isActive: true, submissionStatus: "approved" });
+    await assertFails(
+      addDoc(collection(strangerDb(), "legalAidResourceClaims"), {
+        resourceId, requestedByUid: STRANGER_UID, requestedByEmail: STRANGER_EMAIL,
+        note: "I want this one too.", status: "pending", reviewedBy: "", reviewNotes: "",
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  it("claimant can read their own claim; a stranger cannot", async () => {
+    const resourceId = await seedUnclaimedListing();
+    let claimId;
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const ref = await addDoc(collection(context.firestore(), "legalAidResourceClaims"), {
+        resourceId, requestedByUid: OWNER_UID, requestedByEmail: OWNER_EMAIL,
+        note: "Mine.", status: "pending", reviewedBy: "", reviewNotes: "",
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+      claimId = ref.id;
+    });
+    await assertSucceeds(getDoc(doc(ownerDb(), "legalAidResourceClaims", claimId)));
+    await assertFails(getDoc(doc(strangerDb(), "legalAidResourceClaims", claimId)));
+  });
+
+  it("claimant cannot self-approve their own claim", async () => {
+    const resourceId = await seedUnclaimedListing();
+    let claimId;
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const ref = await addDoc(collection(context.firestore(), "legalAidResourceClaims"), {
+        resourceId, requestedByUid: OWNER_UID, requestedByEmail: OWNER_EMAIL,
+        note: "Mine.", status: "pending", reviewedBy: "", reviewNotes: "",
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+      claimId = ref.id;
+    });
+    await assertFails(
+      updateDoc(doc(ownerDb(), "legalAidResourceClaims", claimId), {
+        status: "approved", reviewedBy: OWNER_UID, updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  it("Justice staff can approve a claim, transferring ownership; health staff cannot", async () => {
+    const resourceId = await seedUnclaimedListing();
+    let claimId;
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const ref = await addDoc(collection(context.firestore(), "legalAidResourceClaims"), {
+        resourceId, requestedByUid: OWNER_UID, requestedByEmail: OWNER_EMAIL,
+        note: "Mine.", status: "pending", reviewedBy: "", reviewNotes: "",
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+      claimId = ref.id;
+    });
+    await assertFails(
+      updateDoc(doc(healthStaffDb(), "legalAidResourceClaims", claimId), {
+        status: "approved", reviewedBy: HEALTH_STAFF_UID, updatedAt: serverTimestamp(),
+      })
+    );
+    await assertSucceeds(
+      updateDoc(doc(justiceStaffDb(), "legalAidResourceClaims", claimId), {
+        status: "approved", reviewedBy: JUSTICE_STAFF_UID, updatedAt: serverTimestamp(),
+      })
+    );
+    await assertSucceeds(
+      updateDoc(doc(justiceStaffDb(), "legalAidResources", resourceId), {
+        ownerUserId: OWNER_UID, ownerEmail: OWNER_EMAIL, updatedAt: serverTimestamp(),
+      })
+    );
+    await assertSucceeds(getDoc(doc(ownerDb(), "legalAidResources", resourceId)));
+  });
+
+  it("Justice staff can reject a claim with a review note", async () => {
+    const resourceId = await seedUnclaimedListing();
+    let claimId;
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      const ref = await addDoc(collection(context.firestore(), "legalAidResourceClaims"), {
+        resourceId, requestedByUid: OWNER_UID, requestedByEmail: OWNER_EMAIL,
+        note: "Mine.", status: "pending", reviewedBy: "", reviewNotes: "",
+        createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+      claimId = ref.id;
+    });
+    await assertSucceeds(
+      updateDoc(doc(justiceStaffDb(), "legalAidResourceClaims", claimId), {
+        status: "rejected", reviewedBy: JUSTICE_STAFF_UID, reviewNotes: "Could not verify identity.", updatedAt: serverTimestamp(),
+      })
+    );
+  });
+});
