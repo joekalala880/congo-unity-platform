@@ -347,12 +347,36 @@ describe("serviceApplications — ministry-scoped read", () => {
     await assertFails(getDoc(doc(justiceAdminDb(), "serviceApplications", "app-2")));
   });
 
-  it("ministry staff cannot write to serviceApplications at all — read-only per this pass's design", async () => {
+  // Business/Economy... no — Justice, Civil Status & Public Safety Platform
+  // (V7.0) gave Justice REAL write access to its own service types
+  // (birth_certificate, police_clearance, and the 4 civil status types) —
+  // superseding this describe block's original "ministry staff cannot
+  // write at all" assumption, but ONLY for Justice. Every other ministry
+  // (Transport/driver_license, Foreign Affairs/passport) keeps the
+  // Embassy Portal's pre-existing EXCLUSIVE write authority, completely
+  // untouched — see the second test below, which guards against widening
+  // this by accident.
+  it("Justice ministry staff CAN now triage their own mapped serviceType (birth_certificate)", async () => {
     await testEnv.withSecurityRulesDisabled(async (context) => {
       await setDoc(doc(context.firestore(), "serviceApplications", "app-1"), applicationPayload());
     });
+    await assertSucceeds(
+      updateDoc(doc(justiceStaffDb(), "serviceApplications", "app-1"), {
+        status: "under_review",
+        updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  it("Transport ministry staff still CANNOT write to a driver_license application — Embassy's exclusive authority is unchanged", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(
+        doc(context.firestore(), "serviceApplications", "app-3"),
+        applicationPayload({ serviceType: "driver_license" })
+      );
+    });
     await assertFails(
-      updateDoc(doc(justiceAdminDb(), "serviceApplications", "app-1"), {
+      updateDoc(doc(transportAdminDb(), "serviceApplications", "app-3"), {
         status: "under_review",
         updatedAt: serverTimestamp(),
       })
