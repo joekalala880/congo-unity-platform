@@ -128,15 +128,50 @@ service cloud.firestore {
     // isValidServiceType() above — a whitelist to extend when a new
     // service is added, not a Firestore lookup (cheaper, and avoids a
     // circular dependency between serviceApplications' rules and a
-    // ministries document read). Only the 3 service types that actually
-    // exist today are mapped; Health/Education/Commerce have no backing
-    // serviceType yet, so their ministry dashboards show an honest empty
-    // state rather than fabricated data — see MinistryDashboard.jsx.
+    // ministries document read). Platform V7.0 adds the first REAL
+    // ministry-staff review workflow on top of this mapping (see
+    // canTriageServiceApplication()/canDecideServiceApplication() below) —
+    // Health/Education/Commerce still have no backing serviceType, so
+    // those ministry dashboards remain an honest empty state.
     function serviceTypeMinistryCode(serviceType) {
       return serviceType == 'birth_certificate' ? 'justice'
         : serviceType == 'passport' ? 'foreign_affairs'
         : serviceType == 'driver_license' ? 'transport'
+        : serviceType == 'police_clearance' ? 'justice'
+        : serviceType == 'marriage_certificate' ? 'justice'
+        : serviceType == 'death_certificate' ? 'justice'
+        : serviceType == 'residence_certificate' ? 'justice'
+        : serviceType == 'civil_record_correction' ? 'justice'
         : null;
+    }
+
+    // Justice, Civil Status & Public Safety Platform (V7.0) — the FIRST
+    // service types whose ministry mapping actually grants a write
+    // permission, not just Ministry Portal read-only oversight (see the
+    // comment on the serviceApplications match block below for the exact
+    // review/decision split). Staff can triage (mark under_review /
+    // request more info); only ministry_admin (or a full Embassy
+    // supervisor/admin) can make the final approve/reject call — same
+    // officer-vs-supervisor escalation model isGovStaff()/
+    // isGovSupervisorOrAdmin() already uses for the Embassy Portal.
+    // Deliberately scoped to 'justice' specifically, NOT "whatever ministry
+    // serviceTypeMinistryCode() maps this serviceType to" — Transport
+    // (driver_license) and Foreign Affairs (passport) already had a
+    // mapping before V7.0, but only for the Ministry Portal's existing
+    // READ-only oversight; the Embassy Portal keeps its EXCLUSIVE write
+    // authority over those two service types, completely unchanged. Only
+    // Justice — the ministry this platform version actually adds a review
+    // workflow for — gets real write access. Widening this to "any mapped
+    // ministry" would have silently handed Transport/Foreign Affairs staff
+    // approve/reject power over applications they were never meant to
+    // decide, recreating the exact dual-authority conflict this file's
+    // original design comment warned against.
+    function canTriageServiceApplication(serviceType) {
+      return isGovStaff() || (serviceTypeMinistryCode(serviceType) == 'justice' && isMinistryStaffOf('justice'));
+    }
+
+    function canDecideServiceApplication(serviceType) {
+      return isGovSupervisorOrAdmin() || (serviceTypeMinistryCode(serviceType) == 'justice' && isMinistryAdminOf('justice'));
     }
 
     // ---------- National Registry Platform (Version 3.0) ----------
@@ -1186,7 +1221,11 @@ service cloud.firestore {
     // own subset). Documents are never government-issued by this platform;
     // that's enforced in the UI copy, not here.
     function isValidServiceType() {
-      return request.resource.data.serviceType in ['birth_certificate', 'passport', 'driver_license'];
+      return request.resource.data.serviceType in [
+        'birth_certificate', 'passport', 'driver_license',
+        'police_clearance', 'marriage_certificate', 'death_certificate',
+        'residence_certificate', 'civil_record_correction'
+      ];
     }
 
     // Hardening: a renewal/replacement/upgrade must reference a license that
@@ -1235,18 +1274,19 @@ service cloud.firestore {
     }
 
     match /serviceApplications/{applicationId} {
-      // Ministry Portal's "Pending Requests" goal: read-only, scoped to
-      // whichever ministry owns this application's serviceType (see
-      // serviceTypeMinistryCode() above). Deliberately READ-ONLY — this
-      // pass does not grant ministry staff any write/update access to
-      // serviceApplications. Application review/approval stays exclusively
-      // the Embassy Portal's job (isGovStaff()/isGovSupervisorOrAdmin()
-      // below, untouched); giving two separate staff hierarchies write
-      // access to the same workflow would create a real dual-authority
-      // conflict (who has final say on an approval?) that the source
-      // request didn't ask for and isn't worth the risk. A ministry whose
-      // serviceTypeMinistryCode has no mapping (Health/Education/Commerce
-      // today) simply never matches this branch — same as before.
+      // Ministry Portal's "Pending Requests" goal: scoped to whichever
+      // ministry owns this application's serviceType (see
+      // serviceTypeMinistryCode() above). Read-only for Health/Education/
+      // Commerce (no serviceType maps to them, so this branch never
+      // matches — same as before). Justice (V7.0) is the first ministry
+      // with REAL write access — canTriageServiceApplication()/
+      // canDecideServiceApplication() below — since Justice actually owns
+      // service types (birth_certificate, police_clearance, the 4 civil
+      // status types) the way Embassy staff own passport/driver_license.
+      // A dual-authority conflict is avoided by scoping: a ministry can
+      // only ever act on ITS OWN serviceTypes, never another ministry's or
+      // Embassy's — checked per-document via serviceTypeMinistryCode(),
+      // not just per-caller.
       allow read: if isGovStaff()
         || (isSignedIn() && resource.data.applicantUserId == request.auth.uid)
         || isMinistryStaffOf(serviceTypeMinistryCode(resource.data.serviceType));
@@ -1275,6 +1315,14 @@ service cloud.firestore {
              'address', 'currentCountry', 'licenseRequestType', 'requestedLicenseClass',
              'existingLicenseNumber', 'issueDate', 'expirationDate', 'reasonForReplacement',
              'emergencyContact', 'visionDeclaration', 'medicalDeclaration', 'signature',
+             // Civil Status fields (V7.0) — marriage_certificate/
+             // death_certificate/residence_certificate/
+             // civil_record_correction. Same permissive optional-bag shape
+             // as every other service-specific field group above: each
+             // form only ever populates its own subset.
+             'spouseFullName', 'marriageDate', 'marriagePlace',
+             'deceasedFullName', 'dateOfDeath', 'placeOfDeath', 'relationshipToDeceased',
+             'residenceSince', 'correctionRecordType', 'correctionDetails',
              'supportingDocuments', 'status', 'submittedAt', 'reviewedAt', 'reviewedBy', 'reviewerId',
              'rejectionReason', 'requestMoreInfoMessage', 'createdAt', 'updatedAt'
            ]);
@@ -1310,10 +1358,10 @@ service cloud.firestore {
       // Full Admin is completely unrestricted, same as before this role
       // model existed.
       allow update: if (
-          isGovStaff()
+          canTriageServiceApplication(resource.data.serviceType)
           && resource.data.applicantUserId != request.auth.uid
           && (
-            isGovSupervisorOrAdmin()
+            canDecideServiceApplication(resource.data.serviceType)
             || request.resource.data.status in ['under_review', 'more_information_required']
           )
         )
@@ -1340,6 +1388,9 @@ service cloud.firestore {
                'address', 'currentCountry', 'licenseRequestType', 'requestedLicenseClass',
                'existingLicenseNumber', 'issueDate', 'expirationDate', 'reasonForReplacement',
                'emergencyContact', 'visionDeclaration', 'medicalDeclaration', 'signature',
+               'spouseFullName', 'marriageDate', 'marriagePlace',
+               'deceasedFullName', 'dateOfDeath', 'placeOfDeath', 'relationshipToDeceased',
+               'residenceSince', 'correctionRecordType', 'correctionDetails',
                'supportingDocuments', 'status', 'submittedAt', 'updatedAt'
              ])
         );
@@ -1347,13 +1398,15 @@ service cloud.firestore {
       allow delete: if isAdmin();
 
       // Internal review notes — never visible to the applicant, even
-      // though they can read the parent application. Append-only. Gov
-      // staff (officer or supervisor) can both read and add notes — triage
-      // collaboration doesn't need the supervisor-only gate.
+      // though they can read the parent application. Append-only. Any
+      // staff who can triage this specific application (Embassy gov staff
+      // OR the correctly-scoped ministry, V7.0) can both read and add
+      // notes — triage collaboration doesn't need the decision-maker-only
+      // gate.
       match /reviewNotes/{noteId} {
-        allow read: if isGovStaff();
+        allow read: if canTriageServiceApplication(get(/databases/$(database)/documents/serviceApplications/$(applicationId)).data.serviceType);
 
-        allow create: if isGovStaff()
+        allow create: if canTriageServiceApplication(get(/databases/$(database)/documents/serviceApplications/$(applicationId)).data.serviceType)
           && request.resource.data.authorId == request.auth.uid
           && isNonEmptyString(request.resource.data.message)
           && request.resource.data.createdAt is timestamp
@@ -1370,7 +1423,8 @@ service cloud.firestore {
     // creation/submission/withdrawal) is specific to this workflow rather
     // than identity verification.
     match /serviceApplicationAuditLogs/{logId} {
-      allow read: if isGovStaff() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow read: if (isSignedIn() && resource.data.userId == request.auth.uid)
+        || canTriageServiceApplication(get(/databases/$(database)/documents/serviceApplications/$(resource.data.applicationId)).data.serviceType);
 
       allow create: if isSignedIn()
         && request.resource.data.actorId == request.auth.uid
@@ -1386,13 +1440,17 @@ service cloud.firestore {
            ])
         && (
           (request.resource.data.actorRole == 'citizen' && request.resource.data.userId == request.auth.uid)
-          // Embassy Officers/Supervisors log under the same 'admin'
-          // actorRole an existing full Admin does — the client's
-          // logApplicationAuditEvent() call sites are unchanged by this
-          // role model, only who's ALLOWED to call them widens. The audit
-          // trail still records exactly who (actorId) did it; it just
-          // doesn't distinguish staff tier at the log-entry level.
-          || (request.resource.data.actorRole == 'admin' && isGovStaff())
+          // Embassy Officers/Supervisors, and now (V7.0) any ministry
+          // staff who can triage THIS application, log under the same
+          // 'admin' actorRole an existing full Admin does — the client's
+          // logApplicationAuditEvent() call sites are unchanged, only who's
+          // ALLOWED to call them widens. The audit trail still records
+          // exactly who (actorId) did it; it just doesn't distinguish
+          // staff tier/ministry at the log-entry level.
+          || (
+            request.resource.data.actorRole == 'admin'
+            && canTriageServiceApplication(get(/databases/$(database)/documents/serviceApplications/$(request.resource.data.applicationId)).data.serviceType)
+          )
         );
 
       allow update, delete: if false;
@@ -3814,6 +3872,184 @@ service cloud.firestore {
         && request.resource.data.value == resource.data.value + 1;
 
       allow delete: if false;
+    }
+
+    // ---------- Justice, Civil Status & Public Safety Platform (V7.0) ----------
+    // policeClearanceCertificates: issued only by an approval action on a
+    // 'police_clearance' serviceApplications document (see
+    // AdminServiceApplicationDetail.jsx), same shape as driverLicenses —
+    // certificate number is the doc ID, immutable identity/issuance fields,
+    // status may only move within its modeled lifecycle, a suspend/revoke
+    // requires a reason. Read is owner + any staff who could have
+    // triaged/decided the underlying application (Embassy gov staff or
+    // Justice ministry staff/admin) — oversight, not just the decision tier.
+    match /policeClearanceCertificates/{certificateNumber} {
+      allow read: if isGovStaff() || isMinistryStaffOf('justice') || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if canDecideServiceApplication('police_clearance')
+        && request.resource.data.certificateNumber == certificateNumber
+        && isNonEmptyString(request.resource.data.userId)
+        && isNonEmptyString(request.resource.data.citizenId)
+        && isNonEmptyString(request.resource.data.applicationId)
+        && request.resource.data.status == 'active'
+        && request.resource.data.issueDate is string
+        && request.resource.data.expirationDate is string
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'certificateNumber', 'userId', 'citizenId', 'applicationId', 'holderFullName',
+             'issueDate', 'expirationDate', 'status',
+             'createdAt', 'createdBy', 'updatedAt'
+           ]);
+
+      allow update: if canDecideServiceApplication('police_clearance')
+        && request.resource.data.certificateNumber == resource.data.certificateNumber
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.citizenId == resource.data.citizenId
+        && request.resource.data.applicationId == resource.data.applicationId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.status in ['active', 'suspended', 'revoked']
+        && (
+          !(request.resource.data.status in ['suspended', 'revoked'])
+          || isNonEmptyString(request.resource.data.statusReason)
+        )
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'certificateNumber', 'userId', 'citizenId', 'applicationId', 'holderFullName',
+             'issueDate', 'expirationDate', 'status', 'statusReason', 'statusChangedAt', 'statusChangedBy',
+             'createdAt', 'createdBy', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // Public-safe QR-verification mirror — deliberately never contains
+    // date of birth, address, reason for request, or uploaded documents;
+    // same "no public criminal-record lookup" guarantee the app-level
+    // design enforces (this collection only ever proves a CLEARANCE
+    // CERTIFICATE exists and is active — it is not a criminal-record
+    // database, and no criminal-record data is stored anywhere in this
+    // platform for it to leak from).
+    match /publicPoliceClearanceVerifications/{certificateNumber} {
+      allow read: if true;
+
+      allow create: if canDecideServiceApplication('police_clearance')
+        && request.resource.data.certificateNumber == certificateNumber
+        && request.resource.data.status == 'active'
+        && request.resource.data.keys().hasOnly([
+             'certificateNumber', 'holderFullName', 'issueDate', 'expirationDate', 'status'
+           ]);
+
+      allow update: if canDecideServiceApplication('police_clearance')
+        && request.resource.data.certificateNumber == resource.data.certificateNumber
+        && request.resource.data.status in ['active', 'suspended', 'revoked']
+        && request.resource.data.keys().hasOnly([
+             'certificateNumber', 'holderFullName', 'issueDate', 'expirationDate', 'status'
+           ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- Justice-domain public reference directories ----------
+    // legalAidResources (lawyers/legal clinics/NGOs/public legal-aid
+    // resources), courtDirectory (public court locations/contact/hearing-
+    // calendar info ONLY — never case records), publicSafetyResources
+    // (police stations/fire departments/civil protection offices/
+    // emergency contacts) — all three are the same shape as
+    // emergencyResources (Crisis Center): admin-managed reference data,
+    // public read only while active. Justice ministry staff can ALSO
+    // manage these three (unlike startupPrograms/startupOpportunities in
+    // V6.0, which stayed admin-only) since these directories are Justice's
+    // own core domain, not an adjacent nice-to-have.
+    function isValidLegalAidType() {
+      return request.resource.data.resourceType in ['lawyer', 'legal_clinic', 'ngo', 'other'];
+    }
+
+    match /legalAidResources/{resourceId} {
+      allow read: if resource.data.isActive == true || isAdmin() || isMinistryStaffOf('justice');
+
+      allow create: if (isAdmin() || isMinistryStaffOf('justice'))
+        && isNonEmptyString(request.resource.data.name)
+        && isValidLegalAidType()
+        && request.resource.data.isActive is bool
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'resourceType', 'name', 'description', 'province', 'city',
+             'address', 'phone', 'email', 'website', 'servicesOffered', 'feesInfo', 'isActive',
+             'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (isAdmin() || isMinistryStaffOf('justice'))
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidLegalAidType()
+        && request.resource.data.isActive is bool
+        && request.resource.data.keys().hasOnly([
+             'resourceType', 'name', 'description', 'province', 'city',
+             'address', 'phone', 'email', 'website', 'servicesOffered', 'feesInfo', 'isActive',
+             'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin();
+    }
+
+    match /courtDirectory/{courtId} {
+      allow read: if resource.data.isActive == true || isAdmin() || isMinistryStaffOf('justice');
+
+      allow create: if (isAdmin() || isMinistryStaffOf('justice'))
+        && isNonEmptyString(request.resource.data.name)
+        && isNonEmptyString(request.resource.data.courtType)
+        && request.resource.data.isActive is bool
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'courtType', 'name', 'province', 'city', 'address', 'phone', 'email',
+             'hearingCalendarInfo', 'hearingCalendarUrl', 'isActive',
+             'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (isAdmin() || isMinistryStaffOf('justice'))
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isNonEmptyString(request.resource.data.courtType)
+        && request.resource.data.isActive is bool
+        && request.resource.data.keys().hasOnly([
+             'courtType', 'name', 'province', 'city', 'address', 'phone', 'email',
+             'hearingCalendarInfo', 'hearingCalendarUrl', 'isActive',
+             'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin();
+    }
+
+    function isValidPublicSafetyType() {
+      return request.resource.data.facilityType in ['police_station', 'fire_department', 'civil_protection', 'other'];
+    }
+
+    match /publicSafetyResources/{resourceId} {
+      allow read: if resource.data.isActive == true || isAdmin() || isMinistryStaffOf('justice');
+
+      allow create: if (isAdmin() || isMinistryStaffOf('justice'))
+        && isNonEmptyString(request.resource.data.name)
+        && isValidPublicSafetyType()
+        && request.resource.data.isActive is bool
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'facilityType', 'name', 'province', 'city', 'address', 'phone', 'emergencyPhone',
+             'isActive', 'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (isAdmin() || isMinistryStaffOf('justice'))
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidPublicSafetyType()
+        && request.resource.data.isActive is bool
+        && request.resource.data.keys().hasOnly([
+             'facilityType', 'name', 'province', 'city', 'address', 'phone', 'emergencyPhone',
+             'isActive', 'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin();
     }
   }
 }
