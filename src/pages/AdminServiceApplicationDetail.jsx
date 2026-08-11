@@ -16,17 +16,22 @@ import { auth, db } from "../firebase";
 import Avatar from "../components/Avatar";
 import VerificationBadge from "../components/identity/VerificationBadge";
 import {
+  CORRECTION_RECORD_TYPES,
   DOCUMENT_TYPES_BY_SERVICE,
   LICENSE_CLASSES,
   LICENSE_REQUEST_TYPES,
+  RELATIONSHIP_TO_DECEASED_OPTIONS,
   REPLACEMENT_REASONS,
   SERVICE_TYPES,
   STATUS_LABELS,
+  serviceTypeMinistryCode,
   statusBadgeSuffix,
 } from "../services/serviceApplicationTypes";
 import { logApplicationAuditEvent } from "../services/serviceApplicationAuditService";
 import { issueDriverLicense } from "../services/driverLicensesService";
+import { issuePoliceClearanceCertificate } from "../services/policeClearanceService";
 import useUserRole from "../hooks/useUserRole";
+import useMinistryRole from "../hooks/useMinistryRole";
 import "./AdminServiceApplicationDetail.css";
 
 const SIGNING_ENDPOINT = import.meta.env.VITE_ID_DOCUMENT_SIGNING_ENDPOINT;
@@ -56,16 +61,30 @@ const AUDIT_TYPE_LABELS = {
 function AdminServiceApplicationDetail() {
   const { applicationId } = useParams();
   const navigate = useNavigate();
-  // Approve/Reject are supervisor+/admin-only per firestore.rules (an
-  // embassy officer can only triage into under_review/
-  // more_information_required); hiding the buttons here just matches what
-  // the rules would deny anyway, so an officer never hits a surprise
-  // permission error.
-  const { isGovSupervisorOrAdmin } = useUserRole();
+  // Approve/Reject require a "decision-maker" tier per firestore.rules'
+  // canDecideServiceApplication() — an Embassy supervisor/admin for
+  // Embassy-owned service types, OR (V7.0) a ministry_admin of the
+  // ministry that actually owns THIS application's serviceType (Justice,
+  // today). An Embassy officer or a ministry_staff (non-admin) can only
+  // triage into under_review/more_information_required. Hiding the
+  // buttons here just matches what the rules would deny anyway, so no one
+  // ever hits a surprise permission error.
+  const { isGovStaff, isGovSupervisorOrAdmin, loading: roleLoading } = useUserRole();
+  const { ministryCode, isMinistryStaff, isMinistryAdmin, loading: ministryLoading } = useMinistryRole();
+  // Page-level gate: is this the KIND of account that could ever review
+  // SOME service application (Embassy staff or ANY ministry staff)? The
+  // fine-grained "does your ministry actually own THIS application's
+  // serviceType" check happens per-document, via firestore.rules'
+  // canTriageServiceApplication() — a ministry staffer who isn't Justice
+  // trying to open a Justice-only application will pass this outer gate
+  // but have their actual getDoc() denied, same as any other cross-
+  // ministry isolation case in this app.
+  const authorized = isGovStaff || isMinistryStaff;
   const [admin, setAdmin] = useState(null);
   const [application, setApplication] = useState(null);
   const [profile, setProfile] = useState(null);
   const [issuedLicense, setIssuedLicense] = useState(null);
+  const [issuedCertificate, setIssuedCertificate] = useState(null);
   const [auditEvents, setAuditEvents] = useState([]);
   const [notes, setNotes] = useState([]);
   const [noteDraft, setNoteDraft] = useState("");
@@ -107,6 +126,15 @@ function AdminServiceApplicationDetail() {
         setIssuedLicense(licenseSnap.empty ? null : { id: licenseSnap.docs[0].id, ...licenseSnap.docs[0].data() });
       } else {
         setIssuedLicense(null);
+      }
+
+      if (app.serviceType === "police_clearance" && app.status === "approved") {
+        const certSnap = await getDocs(
+          query(collection(db, "policeClearanceCertificates"), where("applicationId", "==", applicationId))
+        );
+        setIssuedCertificate(certSnap.empty ? null : { id: certSnap.docs[0].id, ...certSnap.docs[0].data() });
+      } else {
+        setIssuedCertificate(null);
       }
 
       const [auditSnap, notesSnap] = await Promise.all([
@@ -215,7 +243,7 @@ function AdminServiceApplicationDetail() {
   // passport validity period — same disclaimer this module uses everywhere
   // else. Used by the Document Wallet's expiration-awareness display.
   const approve = async () => {
-    if (application.serviceType !== "driver_license") {
+    if (application.serviceType !== "driver_license" && application.serviceType !== "police_clearance") {
       const extraFields = { rejectionReason: "", requestMoreInfoMessage: "" };
       if (application.serviceType === "passport") {
         const issueDate = new Date();
@@ -264,6 +292,24 @@ function AdminServiceApplicationDetail() {
 
     setBusy(true);
     setError("");
+
+    if (application.serviceType === "police_clearance") {
+      try {
+        const certificate = await issuePoliceClearanceCertificate({ admin, application });
+        await applyDecision({
+          status: "approved",
+          extraFields: { rejectionReason: "", requestMoreInfoMessage: "" },
+          auditType: "approval",
+          auditMessage: `Approved. Certificate #${certificate.certificateNumber} issued (expires ${certificate.expirationDate}).`,
+          notifyMessage: `Your police clearance certificate was approved. Certificate #${certificate.certificateNumber}, valid until ${certificate.expirationDate}.`,
+        });
+      } catch (err) {
+        console.error("Failed to issue police clearance certificate:", err);
+        setError(err.message || "Couldn't issue the police clearance certificate. Please try again.");
+        setBusy(false);
+      }
+      return;
+    }
 
     try {
       const license = await issueDriverLicense({ admin, application });
@@ -370,6 +416,34 @@ function AdminServiceApplicationDetail() {
     }
   };
 
+  // Decision tier for THIS application's serviceType — Embassy supervisor/
+  // admin (isGovSupervisorOrAdmin already covers full Admin), OR (V7.0) a
+  // Justice ministry_admin, and ONLY when this application's serviceType
+  // actually maps to Justice. Deliberately not "any ministry_admin whose
+  // ministry matches the mapping" — Transport/Foreign Affairs keep the
+  // Embassy Portal's pre-existing exclusive authority over driver_license/
+  // passport; only Justice gained real decision power in this platform
+  // version. Mirrors canDecideServiceApplication() in firestore.rules exactly.
+  const canDecide = application
+    ? isGovSupervisorOrAdmin || (isMinistryAdmin && ministryCode === "justice" && serviceTypeMinistryCode(application.serviceType) === "justice")
+    : false;
+
+  if (roleLoading || ministryLoading) {
+    return (
+      <div className="admdet-page">
+        <p className="admdet-loading">Checking permissions…</p>
+      </div>
+    );
+  }
+
+  if (!authorized) {
+    return (
+      <div className="admdet-page">
+        <p className="admdet-loading">This page is for government or ministry staff.</p>
+      </div>
+    );
+  }
+
   if (loading) {
     return (
       <div className="admdet-page">
@@ -419,6 +493,21 @@ function AdminServiceApplicationDetail() {
           </dl>
           <Link to={`/admin/driver-licenses/${issuedLicense.licenseNumber}`} className="admdet-note-line admdet-note-info">
             Manage this license →
+          </Link>
+        </div>
+      )}
+
+      {issuedCertificate && (
+        <div className="admdet-card">
+          <h4>Issued Police Clearance Certificate</h4>
+          <dl className="admdet-fields">
+            <div><dt>Certificate Number</dt><dd>{issuedCertificate.certificateNumber}</dd></div>
+            <div><dt>Issue Date</dt><dd>{issuedCertificate.issueDate}</dd></div>
+            <div><dt>Expiration Date</dt><dd>{issuedCertificate.expirationDate}</dd></div>
+            <div><dt>Status</dt><dd>{issuedCertificate.status}</dd></div>
+          </dl>
+          <Link to={`/verify/police-clearance/${issuedCertificate.certificateNumber}`} className="admdet-note-line admdet-note-info">
+            View public verification page →
           </Link>
         </div>
       )}
@@ -476,6 +565,36 @@ function AdminServiceApplicationDetail() {
                 <div><dt>Emergency Contact</dt><dd>{application.emergencyContact || "—"}</dd></div>
               </>
             )}
+            {application.serviceType === "police_clearance" && (
+              <div><dt>Address</dt><dd>{application.address || "—"}</dd></div>
+            )}
+            {application.serviceType === "marriage_certificate" && (
+              <>
+                <div><dt>Spouse</dt><dd>{application.spouseFullName || "—"}</dd></div>
+                <div><dt>Marriage Date</dt><dd>{application.marriageDate || "—"}</dd></div>
+                <div><dt>Marriage Place</dt><dd>{application.marriagePlace || "—"}</dd></div>
+              </>
+            )}
+            {application.serviceType === "death_certificate" && (
+              <>
+                <div><dt>Deceased</dt><dd>{application.deceasedFullName || "—"}</dd></div>
+                <div><dt>Date of Death</dt><dd>{application.dateOfDeath || "—"}</dd></div>
+                <div><dt>Place of Death</dt><dd>{application.placeOfDeath || "—"}</dd></div>
+                <div><dt>Relationship</dt><dd>{RELATIONSHIP_TO_DECEASED_OPTIONS.find((o) => o.value === application.relationshipToDeceased)?.label || application.relationshipToDeceased || "—"}</dd></div>
+              </>
+            )}
+            {application.serviceType === "residence_certificate" && (
+              <>
+                <div><dt>Address</dt><dd>{application.address || "—"}</dd></div>
+                <div><dt>Resident Since</dt><dd>{application.residenceSince || "—"}</dd></div>
+              </>
+            )}
+            {application.serviceType === "civil_record_correction" && (
+              <>
+                <div><dt>Record Type</dt><dd>{CORRECTION_RECORD_TYPES.find((o) => o.value === application.correctionRecordType)?.label || application.correctionRecordType || "—"}</dd></div>
+                <div><dt>Correction</dt><dd>{application.correctionDetails || "—"}</dd></div>
+              </>
+            )}
             <div><dt>Reason</dt><dd>{application.reasonForRequest || "—"}</dd></div>
             <div><dt>Member Number</dt><dd>{application.memberNumber || "—"}</dd></div>
             <div><dt>Submitted</dt><dd>{formatDateTime(application.submittedAt)}</dd></div>
@@ -510,10 +629,10 @@ function AdminServiceApplicationDetail() {
         {application.status === "submitted" && (
           <button type="button" onClick={markUnderReview} disabled={busy}>Mark Under Review</button>
         )}
-        {isGovSupervisorOrAdmin && application.status !== "approved" && (
+        {canDecide && application.status !== "approved" && (
           <button type="button" onClick={approve} disabled={busy}>Approve</button>
         )}
-        {isGovSupervisorOrAdmin && application.status !== "rejected" && (
+        {canDecide && application.status !== "rejected" && (
           <button type="button" className="admdet-reject-button" onClick={reject} disabled={busy}>Reject</button>
         )}
         <button type="button" onClick={requestMoreInfo} disabled={busy}>Request More Info</button>
