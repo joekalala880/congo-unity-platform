@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { LEGAL_AID_TYPES, legalAidTypeLabel, listActiveLegalAidResources } from "../services/legalAidService";
 import "./Crisis.css";
 
@@ -56,6 +57,11 @@ function LegalAidDirectory() {
           <option value="all">All Types</option>
           {LEGAL_AID_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
         </select>
+      </div>
+
+      <div className="card">
+        <p>Are you a lawyer, legal clinic, or NGO offering legal aid? List your practice or claim an existing entry.</p>
+        <Link to="/legal-aid/my-listings"><button type="button">Manage My Legal Aid Listings</button></Link>
       </div>
 
       {error && <p className="register-form__error" role="alert">{error}</p>}

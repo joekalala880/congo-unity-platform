@@ -5,13 +5,21 @@ import useMinistryRole from "../hooks/useMinistryRole";
 import useUserRole from "../hooks/useUserRole";
 import {
   LEGAL_AID_TYPES,
+  approveLegalAidResourceSubmission,
   createLegalAidResource,
   deleteLegalAidResource,
   legalAidTypeLabel,
   listAllLegalAidResources,
+  rejectLegalAidResourceSubmission,
   setLegalAidResourceActive,
   updateLegalAidResource,
 } from "../services/legalAidService";
+import {
+  approveLegalAidResourceClaim,
+  listPendingLegalAidResourceClaims,
+  rejectLegalAidResourceClaim,
+} from "../services/legalAidClaimsService";
+import { createNotification } from "../services/notificationService";
 import "./CrisisForms.css";
 import "./AdminCrisis.css";
 
@@ -25,10 +33,13 @@ function AdminLegalAid() {
   const { ministryCode, loading: ministryLoading } = useMinistryRole();
   const { isAdmin, loading: roleLoading } = useUserRole();
   const [resources, setResources] = useState([]);
+  const [claims, setClaims] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [fields, setFields] = useState(EMPTY_FIELDS);
   const [editingId, setEditingId] = useState(null);
+  const [rejectNoteById, setRejectNoteById] = useState({});
+  const [busyId, setBusyId] = useState(null);
 
   const authorized = isAdmin || ministryCode === "justice";
 
@@ -41,7 +52,12 @@ function AdminLegalAid() {
     setLoading(true);
     setError("");
     try {
-      setResources(await listAllLegalAidResources());
+      const [allResources, pendingClaims] = await Promise.all([
+        listAllLegalAidResources(),
+        listPendingLegalAidResourceClaims(),
+      ]);
+      setResources(allResources);
+      setClaims(pendingClaims);
     } catch (err) {
       console.error("Failed to load legal aid resources:", err);
       setError("We couldn't load this page right now. Please try again.");
@@ -113,6 +129,83 @@ function AdminLegalAid() {
     }
   };
 
+  const notifyOwner = async (ownerEmail, message) => {
+    if (!ownerEmail) return;
+    try {
+      await createNotification({
+        to: ownerEmail,
+        from: "Congo Unity Justice Ministry",
+        type: "Legal Aid Listing Update",
+        message,
+        relatedRoute: "/legal-aid/my-listings",
+      });
+    } catch (err) {
+      console.error("Failed to notify owner:", err);
+    }
+  };
+
+  const approveSubmission = async (resource) => {
+    setBusyId(resource.id);
+    try {
+      await approveLegalAidResourceSubmission(resource.id);
+      await notifyOwner(resource.ownerEmail, `Your listing "${resource.name}" was approved and is now live in the Legal Aid Directory.`);
+      await loadAll();
+    } catch (err) {
+      console.error("Failed to approve submission:", err);
+      setError("Couldn't approve this submission. Please try again.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const rejectSubmission = async (resource) => {
+    const note = (rejectNoteById[resource.id] || "").trim();
+    setBusyId(resource.id);
+    try {
+      await rejectLegalAidResourceSubmission(resource.id, note);
+      await notifyOwner(resource.ownerEmail, `Your listing "${resource.name}" was not approved.${note ? ` Reason: ${note}` : ""}`);
+      setRejectNoteById((prev) => ({ ...prev, [resource.id]: "" }));
+      await loadAll();
+    } catch (err) {
+      console.error("Failed to reject submission:", err);
+      setError("Couldn't reject this submission. Please try again.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const approveClaim = async (claim) => {
+    setBusyId(claim.id);
+    try {
+      await approveLegalAidResourceClaim(staff, claim);
+      await notifyOwner(claim.requestedByEmail, "Your claim request was approved — you can now manage this listing under My Legal Aid Listings.");
+      await loadAll();
+    } catch (err) {
+      console.error("Failed to approve claim:", err);
+      setError("Couldn't approve this claim. Please try again.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const rejectClaim = async (claim) => {
+    const note = (rejectNoteById[claim.id] || "").trim();
+    setBusyId(claim.id);
+    try {
+      await rejectLegalAidResourceClaim(staff, claim, note);
+      await notifyOwner(claim.requestedByEmail, `Your claim request was not approved.${note ? ` Reason: ${note}` : ""}`);
+      setRejectNoteById((prev) => ({ ...prev, [claim.id]: "" }));
+      await loadAll();
+    } catch (err) {
+      console.error("Failed to reject claim:", err);
+      setError("Couldn't reject this claim. Please try again.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const pendingSubmissions = resources.filter((r) => r.submissionStatus === "pending_review");
+
   if (!staff || ministryLoading || roleLoading) {
     return <section className="register-section"><p>Checking permissions…</p></section>;
   }
@@ -136,6 +229,71 @@ function AdminLegalAid() {
       </div>
 
       {error && <p className="register-form__error" role="alert">{error}</p>}
+
+      <div className="admcrisis-section">
+        <h2>Pending Submissions ({pendingSubmissions.length})</h2>
+        {pendingSubmissions.length === 0 ? (
+          <p className="admcrisis-empty">No self-submitted listings awaiting review.</p>
+        ) : (
+          <div className="admcrisis-list">
+            {pendingSubmissions.map((r) => (
+              <div className="admcrisis-row" key={r.id}>
+                <div className="admcrisis-row-inline">
+                  <div className="admcrisis-row-title">
+                    <strong>{r.name}</strong>
+                    <span>{legalAidTypeLabel(r.resourceType)} · {r.city}, {r.province} · {r.ownerEmail}</span>
+                  </div>
+                </div>
+                {r.description && <p>{r.description}</p>}
+                <input
+                  type="text"
+                  placeholder="Rejection reason (optional)"
+                  value={rejectNoteById[r.id] || ""}
+                  onChange={(e) => setRejectNoteById((prev) => ({ ...prev, [r.id]: e.target.value }))}
+                />
+                <div className="admcrisis-row-actions">
+                  <button type="button" onClick={() => approveSubmission(r)} disabled={busyId === r.id}>Approve</button>
+                  <button type="button" className="admcrisis-reject" onClick={() => rejectSubmission(r)} disabled={busyId === r.id}>Reject</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="admcrisis-section">
+        <h2>Pending Claims ({claims.length})</h2>
+        {claims.length === 0 ? (
+          <p className="admcrisis-empty">No claim requests awaiting review.</p>
+        ) : (
+          <div className="admcrisis-list">
+            {claims.map((c) => {
+              const target = resources.find((r) => r.id === c.resourceId);
+              return (
+                <div className="admcrisis-row" key={c.id}>
+                  <div className="admcrisis-row-inline">
+                    <div className="admcrisis-row-title">
+                      <strong>{target?.name || c.resourceId}</strong>
+                      <span>Requested by {c.requestedByEmail}</span>
+                    </div>
+                  </div>
+                  {c.note && <p>Note: {c.note}</p>}
+                  <input
+                    type="text"
+                    placeholder="Rejection reason (optional)"
+                    value={rejectNoteById[c.id] || ""}
+                    onChange={(e) => setRejectNoteById((prev) => ({ ...prev, [c.id]: e.target.value }))}
+                  />
+                  <div className="admcrisis-row-actions">
+                    <button type="button" onClick={() => approveClaim(c)} disabled={busyId === c.id}>Approve</button>
+                    <button type="button" className="admcrisis-reject" onClick={() => rejectClaim(c)} disabled={busyId === c.id}>Reject</button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
 
       <div className="admcrisis-section">
         <h2>{editingId ? "Edit Resource" : "Add Resource"}</h2>
@@ -175,7 +333,7 @@ function AdminLegalAid() {
                 <div className="admcrisis-row-inline">
                   <div className="admcrisis-row-title">
                     <strong>{r.name}</strong>
-                    <span>{legalAidTypeLabel(r.resourceType)} · {r.city}, {r.province}</span>
+                    <span>{legalAidTypeLabel(r.resourceType)} · {r.city}, {r.province} · {r.ownerUserId ? `Self-managed (${r.ownerEmail})` : "Admin-managed"}</span>
                   </div>
                   <span className="startup-badge">{r.isActive ? "Active" : "Inactive"}</span>
                 </div>
