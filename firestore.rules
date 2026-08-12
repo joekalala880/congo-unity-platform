@@ -4200,5 +4200,337 @@ service cloud.firestore {
 
       allow delete: if isAdmin();
     }
+
+    // ============================================================
+    // Version 8.0 — Agriculture, Land & Environment Platform
+    // ============================================================
+    // Deliberately NOT reusing agricultureProfiles (V6.0 Phase 9): that
+    // collection is a thin, self-declared, zero-oversight directory
+    // (doc ID == uid, one profile per user, admin-only moderation, no
+    // ministry concept, no verification workflow). The Farmer/Cooperative
+    // Registry needs materially different things — a real Agriculture
+    // ministry, a verification workflow separate from active/suspended
+    // status, cooperative membership as a real multi-user relationship —
+    // so it gets its own collections here rather than being bolted onto a
+    // shape that was never built to hold them. agricultureProfiles,
+    // agriculturalOpportunities, and marketplaceListings (category
+    // 'agriculture') are all left completely untouched and still reused
+    // as-is elsewhere in V8.0 (buyer/supplier directory, grants, produce
+    // listings) — see agricultureV8Types.js and the V8.0 service files for
+    // the full reuse map.
+
+    function isValidFarmType() {
+      return request.resource.data.farmType in [
+        'crop_farming', 'livestock', 'mixed_farming', 'aquaculture', 'poultry', 'horticulture', 'other'
+      ];
+    }
+
+    // farmers — a farmer's own registry record, linked to (never copying)
+    // their congoleseProfiles doc via userId. Same self-service + ministry-
+    // gated-verification shape as legalAidResources: the owner can create
+    // and edit their own record's content, but verificationStatus and
+    // status are exclusively Agriculture-ministry/admin-controlled — an
+    // owner can never self-verify or self-reactivate after suspension
+    // (self-escalation blocked). cooperativeId is intentionally NOT
+    // owner-editable here — it's set only by the cooperative membership
+    // accept/remove flow (cooperativeMembers, added alongside cooperatives
+    // below) or by ministry/admin, never directly by the farmer.
+    match /farmers/{farmerId} {
+      allow read: if (resource.data.verificationStatus == 'verified' && resource.data.status == 'active')
+        || isAdmin()
+        || isMinistryStaffOf('agriculture')
+        || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.farmerId == farmerId
+        && request.resource.data.userId == request.auth.uid
+        && isValidFarmType()
+        && request.resource.data.crops is list
+        && request.resource.data.livestock is list
+        && request.resource.data.farmSize is number
+        && request.resource.data.farmSize >= 0
+        && isNonEmptyString(request.resource.data.province)
+        && request.resource.data.cooperativeId == null
+        && request.resource.data.verificationStatus == 'pending'
+        && request.resource.data.status == 'active'
+        && request.resource.data.reviewNotes == ''
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'farmerId', 'userId', 'province', 'territory', 'cityOrVillage',
+             'farmType', 'crops', 'livestock', 'farmSize', 'farmSizeUnit',
+             'cooperativeId', 'verificationStatus', 'status', 'reviewNotes',
+             'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (
+        (isAdmin() || isMinistryStaffOf('agriculture'))
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.farmerId == resource.data.farmerId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidFarmType()
+        && request.resource.data.crops is list
+        && request.resource.data.livestock is list
+        && request.resource.data.farmSize is number
+        && request.resource.data.verificationStatus in ['pending', 'verified', 'rejected']
+        && request.resource.data.status in ['active', 'suspended']
+        && request.resource.data.keys().hasOnly([
+             'farmerId', 'userId', 'province', 'territory', 'cityOrVillage',
+             'farmType', 'crops', 'livestock', 'farmSize', 'farmSizeUnit',
+             'cooperativeId', 'verificationStatus', 'status', 'reviewNotes',
+             'createdAt', 'updatedAt'
+           ])
+      ) || (
+        isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.farmerId == resource.data.farmerId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.verificationStatus == resource.data.verificationStatus
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.cooperativeId == resource.data.cooperativeId
+        && request.resource.data.reviewNotes == resource.data.reviewNotes
+        && isValidFarmType()
+        && request.resource.data.crops is list
+        && request.resource.data.livestock is list
+        && request.resource.data.farmSize is number
+        && request.resource.data.farmSize >= 0
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+             'province', 'territory', 'cityOrVillage', 'farmType', 'crops',
+             'livestock', 'farmSize', 'farmSizeUnit', 'updatedAt'
+           ])
+      );
+
+      allow delete: if isAdmin()
+        || (isSignedIn() && resource.data.userId == request.auth.uid && resource.data.verificationStatus == 'pending');
+    }
+
+    // Any active member (not just the admin) of a cooperative can read that
+    // cooperative's own doc regardless of its public verification/status —
+    // members need to see their own coop's pending/suspended state; only
+    // the wider public needs the verified+active gate.
+    function isActiveCooperativeMember(cooperativeId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/cooperativeMembers/$(cooperativeId + '_' + request.auth.uid))
+        && get(/databases/$(database)/documents/cooperativeMembers/$(cooperativeId + '_' + request.auth.uid)).data.status == 'active';
+    }
+
+    function isCooperativeAdminOf(cooperativeId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/cooperativeMembers/$(cooperativeId + '_' + request.auth.uid))
+        && get(/databases/$(database)/documents/cooperativeMembers/$(cooperativeId + '_' + request.auth.uid)).data.role == 'admin'
+        && get(/databases/$(database)/documents/cooperativeMembers/$(cooperativeId + '_' + request.auth.uid)).data.status == 'active';
+    }
+
+    // cooperatives — self-service creation (any citizen can found a
+    // cooperative and becomes its admin via the paired cooperativeMembers
+    // doc below), same verification-gated public visibility as farmers.
+    // memberCount is a denormalized counter, bumped by exactly ±1 through
+    // its own narrow branch — same pattern as ratingSum/reviewCount on
+    // businesses and goingCount on events. Membership rosters themselves
+    // (who the members are) live in cooperativeMembers and are NOT public —
+    // this is the "public/private field separation" the spec asks for:
+    // the coop's public summary (name/description/products/memberCount)
+    // is one thing, its actual roster is another.
+    match /cooperatives/{cooperativeId} {
+      allow read: if (resource.data.verificationStatus == 'verified' && resource.data.status in ['active', 'closed'])
+        || isAdmin()
+        || isMinistryStaffOf('agriculture')
+        || isActiveCooperativeMember(cooperativeId);
+
+      allow create: if isSignedIn()
+        && request.resource.data.cooperativeId == cooperativeId
+        && request.resource.data.createdBy == request.auth.uid
+        && isNonEmptyString(request.resource.data.name)
+        && request.resource.data.mainProducts is list
+        && isNonEmptyString(request.resource.data.province)
+        && request.resource.data.memberCount == 1
+        && request.resource.data.verificationStatus == 'pending'
+        && request.resource.data.status == 'active'
+        && request.resource.data.reviewNotes == ''
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'cooperativeId', 'name', 'registrationNumber', 'province', 'territory', 'city',
+             'description', 'mainProducts', 'leadership', 'contactPhone', 'contactEmail',
+             'memberCount', 'verificationStatus', 'status', 'reviewNotes',
+             'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (
+        (isAdmin() || isMinistryStaffOf('agriculture'))
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.cooperativeId == resource.data.cooperativeId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.memberCount == resource.data.memberCount
+        && isNonEmptyString(request.resource.data.name)
+        && request.resource.data.mainProducts is list
+        && request.resource.data.verificationStatus in ['pending', 'verified', 'rejected']
+        && request.resource.data.status in ['active', 'suspended', 'closed']
+        && request.resource.data.keys().hasOnly([
+             'cooperativeId', 'name', 'registrationNumber', 'province', 'territory', 'city',
+             'description', 'mainProducts', 'leadership', 'contactPhone', 'contactEmail',
+             'memberCount', 'verificationStatus', 'status', 'reviewNotes',
+             'createdBy', 'createdAt', 'updatedAt'
+           ])
+      ) || (
+        isCooperativeAdminOf(cooperativeId)
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.cooperativeId == resource.data.cooperativeId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.memberCount == resource.data.memberCount
+        && request.resource.data.verificationStatus == resource.data.verificationStatus
+        && request.resource.data.reviewNotes == resource.data.reviewNotes
+        && isNonEmptyString(request.resource.data.name)
+        && request.resource.data.mainProducts is list
+        && (request.resource.data.status == resource.data.status
+            || (resource.data.status == 'active' && request.resource.data.status == 'closed'))
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+             'name', 'registrationNumber', 'province', 'territory', 'city', 'description',
+             'mainProducts', 'leadership', 'contactPhone', 'contactEmail', 'status', 'updatedAt'
+           ])
+      ) || (
+        // Denormalized member-count adjustment ONLY — the same actor who
+        // is allowed to accept/remove a cooperativeMembers doc (checked
+        // there) bumps this by exactly ±1 in a second, narrowly-scoped
+        // write. Ministry/admin included for moderation overrides.
+        (isCooperativeAdminOf(cooperativeId) || isAdmin() || isMinistryStaffOf('agriculture'))
+        && (request.resource.data.memberCount == resource.data.memberCount + 1
+            || request.resource.data.memberCount == resource.data.memberCount - 1)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberCount', 'updatedAt'])
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // cooperativeMembers — doc ID `${cooperativeId}_${userId}` (dedupe: one
+    // membership per citizen per cooperative). A citizen requests to join
+    // (role 'member', status 'pending'); the cooperative's own admin
+    // accepts/declines/removes; the founding admin's own membership doc is
+    // created once, atomically tied to being that cooperative's createdBy
+    // (so nobody can self-appoint as admin of a cooperative they didn't
+    // found). Rosters are private — see the read rule.
+    match /cooperativeMembers/{memberEntryId} {
+      allow read: if isAdmin()
+        || isMinistryStaffOf('agriculture')
+        || isCooperativeAdminOf(resource.data.cooperativeId)
+        || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && memberEntryId == request.resource.data.cooperativeId + '_' + request.resource.data.userId
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'cooperativeId', 'userId', 'role', 'status', 'requestMessage', 'createdAt', 'updatedAt'
+           ])
+        && (
+          (
+            // Founding admin — exactly once, only by the cooperative's own
+            // creator, only while it has no other members yet.
+            request.resource.data.role == 'admin'
+            && request.resource.data.status == 'active'
+            && request.resource.data.requestMessage == ''
+            && get(/databases/$(database)/documents/cooperatives/$(request.resource.data.cooperativeId)).data.createdBy == request.auth.uid
+            && get(/databases/$(database)/documents/cooperatives/$(request.resource.data.cooperativeId)).data.memberCount == 1
+          ) || (
+            // A join request — always starts pending, always role 'member'.
+            request.resource.data.role == 'member'
+            && request.resource.data.status == 'pending'
+          )
+        );
+
+      allow update: if (isAdmin() || isMinistryStaffOf('agriculture') || isCooperativeAdminOf(resource.data.cooperativeId))
+        && request.resource.data.cooperativeId == resource.data.cooperativeId
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.role in ['member', 'staff']
+        && (
+          request.resource.data.status == resource.data.status
+          || (resource.data.status == 'pending' && request.resource.data.status in ['active', 'declined'])
+          || (resource.data.status == 'active' && request.resource.data.status == 'removed')
+        )
+        && request.resource.data.keys().hasOnly([
+             'cooperativeId', 'userId', 'role', 'status', 'requestMessage', 'createdAt', 'updatedAt'
+           ])
+        || (
+          // The requester can withdraw their own still-pending request.
+          isSignedIn() && resource.data.userId == request.auth.uid
+          && resource.data.status == 'pending'
+          && request.resource.data.status == 'declined'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // farmPropertyLinks — links a farmer (or, for authorized-manager
+    // relationships, a cooperative) to an EXISTING propertyRegistry parcel.
+    // Never a second land database: no address/title/ownership fields are
+    // duplicated here, only the relationship + farm-use metadata.
+    // 'owner' links are self-service but strictly verified against the
+    // real Property Registry record (get() on propertyRegistry — never
+    // written to here) so a citizen can only link land Property Registry
+    // already says is theirs. 'authorized_manager'/'lessee' links have no
+    // equivalent concept in Property Registry itself, so — to prevent a
+    // stranger self-granting management rights over someone else's land —
+    // those are staff-asserted only (Agriculture ministry or the Property
+    // Registry's own officers).
+    match /farmPropertyLinks/{linkId} {
+      allow read: if isAdmin()
+        || isMinistryStaffOf('agriculture')
+        || canStaffPropertyRegistry()
+        || (isSignedIn() && resource.data.linkedBy == request.auth.uid)
+        || (isSignedIn() && resource.data.farmerId != null
+            && get(/databases/$(database)/documents/farmers/$(resource.data.farmerId)).data.userId == request.auth.uid)
+        || (resource.data.cooperativeId != null && isActiveCooperativeMember(resource.data.cooperativeId));
+
+      allow create: if (
+        isSignedIn()
+        && request.resource.data.relationshipType == 'owner'
+        && request.resource.data.farmerId is string
+        && request.resource.data.cooperativeId == null
+        && request.resource.data.linkedBy == request.auth.uid
+        && get(/databases/$(database)/documents/farmers/$(request.resource.data.farmerId)).data.userId == request.auth.uid
+        && get(/databases/$(database)/documents/propertyRegistry/$(request.resource.data.parcelId)).data.ownerType == 'citizen'
+        && get(/databases/$(database)/documents/propertyRegistry/$(request.resource.data.parcelId)).data.ownerUserId == request.auth.uid
+      ) || (
+        (isAdmin() || isMinistryStaffOf('agriculture') || canStaffPropertyRegistry())
+        && request.resource.data.relationshipType in ['owner', 'authorized_manager', 'lessee']
+        && (request.resource.data.farmerId is string) != (request.resource.data.cooperativeId is string)
+      )
+      && request.resource.data.parcelId is string
+      && request.resource.data.status == 'active'
+      && request.resource.data.createdAt is timestamp
+      && request.resource.data.updatedAt is timestamp
+      && request.resource.data.keys().hasOnly([
+           'farmerId', 'cooperativeId', 'parcelId', 'relationshipType', 'status',
+           'farmUseMetadata', 'linkedBy', 'createdAt', 'updatedAt'
+         ]);
+
+      allow update: if (
+        (isAdmin() || isMinistryStaffOf('agriculture') || canStaffPropertyRegistry())
+        && request.resource.data.farmerId == resource.data.farmerId
+        && request.resource.data.cooperativeId == resource.data.cooperativeId
+        && request.resource.data.parcelId == resource.data.parcelId
+        && request.resource.data.relationshipType == resource.data.relationshipType
+        && request.resource.data.linkedBy == resource.data.linkedBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.status in ['active', 'revoked']
+        && request.resource.data.keys().hasOnly([
+             'farmerId', 'cooperativeId', 'parcelId', 'relationshipType', 'status',
+             'farmUseMetadata', 'linkedBy', 'createdAt', 'updatedAt'
+           ])
+      ) || (
+        // The citizen who created a link can revoke it themselves (status
+        // only, one direction — active to revoked).
+        isSignedIn() && resource.data.linkedBy == request.auth.uid
+        && resource.data.status == 'active'
+        && request.resource.data.status == 'revoked'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+      );
+
+      allow delete: if isAdmin();
+    }
   }
 }
