@@ -578,3 +578,111 @@ describe("legalAidResourceClaims — claim flow, self-escalation prevention", ()
     );
   });
 });
+
+async function seedCourt(overrides = {}) {
+  let courtId;
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const ref = await addDoc(collection(context.firestore(), "courtDirectory"), {
+      courtType: "peace_court", name: "Test Peace Court", province: "Kinshasa", city: "Kinshasa",
+      address: "", phone: "", email: "", hearingCalendarInfo: "", hearingCalendarUrl: "",
+      isActive: true, createdBy: JUSTICE_STAFF_UID, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      ...overrides,
+    });
+    courtId = ref.id;
+  });
+  return courtId;
+}
+
+async function seedCourtStaff(courtId, { staffUserId = OWNER_UID, status = "active" } = {}) {
+  const staffEntryId = `${courtId}_${staffUserId}`;
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), "courtStaff", staffEntryId), {
+      courtId, staffUserId, staffName: "Court Clerk", staffEmail: OWNER_EMAIL,
+      status, addedBy: JUSTICE_STAFF_UID, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+    });
+  });
+  return staffEntryId;
+}
+
+describe("courtStaff — per-court publishing, self-escalation prevention", () => {
+  it("Justice staff can assign a citizen as court staff; health staff cannot", async () => {
+    const courtId = await seedCourt();
+    await assertSucceeds(
+      setDoc(doc(justiceStaffDb(), "courtStaff", `${courtId}_${OWNER_UID}`), {
+        courtId, staffUserId: OWNER_UID, staffName: "Court Clerk", staffEmail: OWNER_EMAIL,
+        status: "active", addedBy: JUSTICE_STAFF_UID, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      })
+    );
+    await assertFails(
+      setDoc(doc(healthStaffDb(), "courtStaff", `${courtId}_${STRANGER_UID}`), {
+        courtId, staffUserId: STRANGER_UID, staffName: "Fake Clerk", staffEmail: STRANGER_EMAIL,
+        status: "active", addedBy: HEALTH_STAFF_UID, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  it("assigned active staff can publish hearing-calendar fields for their own court", async () => {
+    const courtId = await seedCourt();
+    await seedCourtStaff(courtId);
+    await assertSucceeds(
+      updateDoc(doc(ownerDb(), "courtDirectory", courtId), {
+        hearingCalendarInfo: "Civil hearings Tue/Thu 9am-1pm", hearingCalendarUrl: "", updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  it("assigned staff cannot change courtType, name, or isActive (self-escalation blocked)", async () => {
+    const courtId = await seedCourt();
+    await seedCourtStaff(courtId);
+    await assertFails(
+      updateDoc(doc(ownerDb(), "courtDirectory", courtId), { isActive: false, updatedAt: serverTimestamp() })
+    );
+    await assertFails(
+      updateDoc(doc(ownerDb(), "courtDirectory", courtId), { name: "Hijacked Court", updatedAt: serverTimestamp() })
+    );
+    await assertFails(
+      updateDoc(doc(ownerDb(), "courtDirectory", courtId), { courtType: "supreme_court", updatedAt: serverTimestamp() })
+    );
+  });
+
+  it("staff assigned to one court cannot publish to a different court", async () => {
+    const courtId = await seedCourt();
+    const otherCourtId = await seedCourt({ name: "Other Court" });
+    await seedCourtStaff(courtId);
+    await assertFails(
+      updateDoc(doc(ownerDb(), "courtDirectory", otherCourtId), {
+        hearingCalendarInfo: "Sneaking in", updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  it("a stranger with no assignment cannot publish hearing-calendar fields", async () => {
+    const courtId = await seedCourt();
+    await assertFails(
+      updateDoc(doc(strangerDb(), "courtDirectory", courtId), {
+        hearingCalendarInfo: "Not my court", updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  it("a deactivated staff member can no longer publish", async () => {
+    const courtId = await seedCourt();
+    await seedCourtStaff(courtId, { status: "inactive" });
+    await assertFails(
+      updateDoc(doc(ownerDb(), "courtDirectory", courtId), {
+        hearingCalendarInfo: "Should not work", updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  it("Justice staff can deactivate a court staff member; health staff cannot", async () => {
+    const courtId = await seedCourt();
+    const staffEntryId = await seedCourtStaff(courtId);
+    await assertFails(
+      updateDoc(doc(healthStaffDb(), "courtStaff", staffEntryId), { status: "inactive", updatedAt: serverTimestamp() })
+    );
+    await assertSucceeds(
+      updateDoc(doc(justiceStaffDb(), "courtStaff", staffEntryId), { status: "inactive", updatedAt: serverTimestamp() })
+    );
+  });
+});
