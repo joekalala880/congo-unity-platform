@@ -147,6 +147,7 @@ function Navbar() {
           <Link to="/legal-aid" onClick={closeMenu}>Legal Aid Directory</Link>
           {user && <Link to="/legal-aid/my-listings" onClick={closeMenu}>My Legal Aid Listings</Link>}
           <Link to="/court-directory" onClick={closeMenu}>Court Directory</Link>
+          {user && <Link to="/court-directory/staff" onClick={closeMenu}>Court Staff Portal</Link>}
           <Link to="/public-safety" onClick={closeMenu}>Public Safety Directory</Link>
         </NavGroup>
 

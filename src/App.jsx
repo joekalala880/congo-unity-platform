@@ -23,6 +23,7 @@ import LegalAidDirectory from "./pages/LegalAidDirectory";
 import MyLegalAidListings from "./pages/MyLegalAidListings";
 import AdminLegalAid from "./pages/AdminLegalAid";
 import CourtDirectory from "./pages/CourtDirectory";
+import CourtStaffPortal from "./pages/CourtStaffPortal";
 import AdminCourtDirectory from "./pages/AdminCourtDirectory";
 import PublicSafetyDirectory from "./pages/PublicSafetyDirectory";
 import AdminPublicSafety from "./pages/AdminPublicSafety";
@@ -604,6 +605,7 @@ function App() {
         <Route path="/legal-aid/my-listings" element={<ProtectedRoute><MyLegalAidListings /></ProtectedRoute>} />
         <Route path="/admin/legal-aid" element={<ProtectedRoute><AdminLegalAid /></ProtectedRoute>} />
         <Route path="/court-directory" element={<CourtDirectory />} />
+        <Route path="/court-directory/staff" element={<ProtectedRoute><CourtStaffPortal /></ProtectedRoute>} />
         <Route path="/admin/court-directory" element={<ProtectedRoute><AdminCourtDirectory /></ProtectedRoute>} />
         <Route path="/public-safety" element={<PublicSafetyDirectory />} />
         <Route path="/admin/public-safety" element={<ProtectedRoute><AdminPublicSafety /></ProtectedRoute>} />
