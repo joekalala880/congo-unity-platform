@@ -92,6 +92,7 @@ function AdminDashboard() {
         <Link to="/admin/public-safety">Public Safety Directory Administration</Link>
         <Link to="/admin/agriculture/farmers">Farmer Registry Administration</Link>
         <Link to="/admin/agriculture/cooperatives">Cooperative Registry Administration</Link>
+        <Link to="/admin/agriculture/crop-disease">Crop Disease Reports &amp; Alerts</Link>
       </aside>
 
       <main className="admin-main">

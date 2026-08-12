@@ -195,6 +195,9 @@ import MyMarketplaceListings from "./pages/MyMarketplaceListings";
 import AdminMarketplace from "./pages/AdminMarketplace";
 import AgricultureHub from "./pages/AgricultureHub";
 import AdminAgricultureHub from "./pages/AdminAgricultureHub";
+import CropDiseaseReport from "./pages/CropDiseaseReport";
+import AgricultureAlerts from "./pages/AgricultureAlerts";
+import AdminCropDiseaseReview from "./pages/AdminCropDiseaseReview";
 import FarmerDirectory from "./pages/FarmerDirectory";
 import MyFarms from "./pages/MyFarms";
 import AdminFarmerRegistry from "./pages/AdminFarmerRegistry";
@@ -944,6 +947,9 @@ function App() {
 
         <Route path="/agriculture" element={<AgricultureHub />} />
         <Route path="/admin/agriculture-hub" element={<ProtectedRoute><AdminAgricultureHub /></ProtectedRoute>} />
+        <Route path="/agriculture/report-crop-disease" element={<ProtectedRoute><CropDiseaseReport /></ProtectedRoute>} />
+        <Route path="/agriculture/alerts" element={<AgricultureAlerts />} />
+        <Route path="/admin/agriculture/crop-disease" element={<ProtectedRoute><AdminCropDiseaseReview /></ProtectedRoute>} />
         <Route path="/agriculture/farmers" element={<FarmerDirectory />} />
         <Route path="/agriculture/my-farms" element={<ProtectedRoute><MyFarms /></ProtectedRoute>} />
         <Route path="/admin/agriculture/farmers" element={<ProtectedRoute><AdminFarmerRegistry /></ProtectedRoute>} />
