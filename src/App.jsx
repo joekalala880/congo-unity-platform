@@ -194,6 +194,12 @@ import MyMarketplaceListings from "./pages/MyMarketplaceListings";
 import AdminMarketplace from "./pages/AdminMarketplace";
 import AgricultureHub from "./pages/AgricultureHub";
 import AdminAgricultureHub from "./pages/AdminAgricultureHub";
+import FarmerDirectory from "./pages/FarmerDirectory";
+import MyFarms from "./pages/MyFarms";
+import AdminFarmerRegistry from "./pages/AdminFarmerRegistry";
+import Cooperatives from "./pages/Cooperatives";
+import MyCooperative from "./pages/MyCooperative";
+import AdminCooperativeRegistry from "./pages/AdminCooperativeRegistry";
 import AdminUserReports from "./pages/AdminUserReports";
 import AdminContentReports from "./pages/AdminContentReports";
 import BusinessAnalytics from "./pages/BusinessAnalytics";
@@ -936,6 +942,12 @@ function App() {
 
         <Route path="/agriculture" element={<AgricultureHub />} />
         <Route path="/admin/agriculture-hub" element={<ProtectedAdmin><AdminAgricultureHub /></ProtectedAdmin>} />
+        <Route path="/agriculture/farmers" element={<FarmerDirectory />} />
+        <Route path="/agriculture/my-farms" element={<ProtectedRoute><MyFarms /></ProtectedRoute>} />
+        <Route path="/admin/agriculture/farmers" element={<ProtectedRoute><AdminFarmerRegistry /></ProtectedRoute>} />
+        <Route path="/agriculture/cooperatives" element={<Cooperatives />} />
+        <Route path="/agriculture/cooperatives/mine" element={<ProtectedRoute><MyCooperative /></ProtectedRoute>} />
+        <Route path="/admin/agriculture/cooperatives" element={<ProtectedRoute><AdminCooperativeRegistry /></ProtectedRoute>} />
         <Route path="/admin/user-reports" element={<ProtectedAdmin><AdminUserReports /></ProtectedAdmin>} />
         <Route path="/admin/content-reports" element={<ProtectedAdmin><AdminContentReports /></ProtectedAdmin>} />
         <Route path="/success-stories" element={<SuccessStories />} />

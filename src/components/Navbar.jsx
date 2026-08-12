@@ -117,6 +117,10 @@ function Navbar() {
           <Link to="/marketplace" onClick={closeMenu}>Marketplace</Link>
           {user && <Link to="/my-marketplace-listings" onClick={closeMenu}>My Marketplace Listings</Link>}
           <Link to="/agriculture" onClick={closeMenu}>Agriculture Business Hub</Link>
+          <Link to="/agriculture/farmers" onClick={closeMenu}>Farmer Directory</Link>
+          {user && <Link to="/agriculture/my-farms" onClick={closeMenu}>My Farms</Link>}
+          <Link to="/agriculture/cooperatives" onClick={closeMenu}>Cooperatives</Link>
+          {user && <Link to="/agriculture/cooperatives/mine" onClick={closeMenu}>My Cooperatives</Link>}
           <Link to="/events" onClick={closeMenu}>Events & Meetups</Link>
           {user && <Link to="/my-events" onClick={closeMenu}>My Events</Link>}
           <Link to="/businesses" onClick={closeMenu}>Business Directory</Link>

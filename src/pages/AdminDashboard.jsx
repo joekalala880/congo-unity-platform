@@ -90,6 +90,8 @@ function AdminDashboard() {
         <Link to="/admin/legal-aid">Legal Aid Directory Administration</Link>
         <Link to="/admin/court-directory">Court Directory Administration</Link>
         <Link to="/admin/public-safety">Public Safety Directory Administration</Link>
+        <Link to="/admin/agriculture/farmers">Farmer Registry Administration</Link>
+        <Link to="/admin/agriculture/cooperatives">Cooperative Registry Administration</Link>
       </aside>
 
       <main className="admin-main">
