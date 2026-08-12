@@ -142,6 +142,10 @@ service cloud.firestore {
         : serviceType == 'death_certificate' ? 'justice'
         : serviceType == 'residence_certificate' ? 'justice'
         : serviceType == 'civil_record_correction' ? 'justice'
+        : serviceType == 'environmental_permit' ? 'environment'
+        : serviceType == 'forestry_permit' ? 'environment'
+        : serviceType == 'water_use_permit' ? 'environment'
+        : serviceType == 'waste_management_permit' ? 'environment'
         : null;
     }
 
@@ -166,12 +170,21 @@ service cloud.firestore {
     // approve/reject power over applications they were never meant to
     // decide, recreating the exact dual-authority conflict this file's
     // original design comment warned against.
+    // V8.0 adds Environment as the second ministry with real write access
+    // (environmental/forestry/water-use/waste-management permits) — same
+    // explicit-scoping discipline as Justice above: gated on
+    // serviceTypeMinistryCode(serviceType) == 'environment' specifically,
+    // never a generic "whatever ministry this type maps to" check.
     function canTriageServiceApplication(serviceType) {
-      return isGovStaff() || (serviceTypeMinistryCode(serviceType) == 'justice' && isMinistryStaffOf('justice'));
+      return isGovStaff()
+        || (serviceTypeMinistryCode(serviceType) == 'justice' && isMinistryStaffOf('justice'))
+        || (serviceTypeMinistryCode(serviceType) == 'environment' && isMinistryStaffOf('environment'));
     }
 
     function canDecideServiceApplication(serviceType) {
-      return isGovSupervisorOrAdmin() || (serviceTypeMinistryCode(serviceType) == 'justice' && isMinistryAdminOf('justice'));
+      return isGovSupervisorOrAdmin()
+        || (serviceTypeMinistryCode(serviceType) == 'justice' && isMinistryAdminOf('justice'))
+        || (serviceTypeMinistryCode(serviceType) == 'environment' && isMinistryAdminOf('environment'));
     }
 
     // ---------- National Registry Platform (Version 3.0) ----------
@@ -1224,7 +1237,8 @@ service cloud.firestore {
       return request.resource.data.serviceType in [
         'birth_certificate', 'passport', 'driver_license',
         'police_clearance', 'marriage_certificate', 'death_certificate',
-        'residence_certificate', 'civil_record_correction'
+        'residence_certificate', 'civil_record_correction',
+        'environmental_permit', 'forestry_permit', 'water_use_permit', 'waste_management_permit'
       ];
     }
 
@@ -1323,6 +1337,10 @@ service cloud.firestore {
              'spouseFullName', 'marriageDate', 'marriagePlace',
              'deceasedFullName', 'dateOfDeath', 'placeOfDeath', 'relationshipToDeceased',
              'residenceSince', 'correctionRecordType', 'correctionDetails',
+             // Environmental/forestry/water-use/waste-management permit
+             // fields (V8.0) — same permissive optional-bag shape as every
+             // other service-specific field group above.
+             'permitActivityDescription', 'permitLocation', 'permitPeriodRequested',
              'supportingDocuments', 'status', 'submittedAt', 'reviewedAt', 'reviewedBy', 'reviewerId',
              'rejectionReason', 'requestMoreInfoMessage', 'createdAt', 'updatedAt'
            ]);
@@ -1391,6 +1409,7 @@ service cloud.firestore {
                'spouseFullName', 'marriageDate', 'marriagePlace',
                'deceasedFullName', 'dateOfDeath', 'placeOfDeath', 'relationshipToDeceased',
                'residenceSince', 'correctionRecordType', 'correctionDetails',
+               'permitActivityDescription', 'permitLocation', 'permitPeriodRequested',
                'supportingDocuments', 'status', 'submittedAt', 'updatedAt'
              ])
         );
@@ -4708,6 +4727,97 @@ service cloud.firestore {
              'alertCategory', 'title', 'description', 'province', 'territory', 'severity',
              'startDate', 'endDate', 'safetyGuidance', 'verifiedBy', 'sourceCropDiseaseReportId',
              'status', 'publishedAt', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- V8.0 Phase 11/13: Environment Portal & Forestry Module ----------
+    // Same admin-managed-reference-directory shape as emergencyResources/
+    // legalAidResources/courtDirectory/publicSafetyResources — ONE flexible
+    // directory with a resourceType enum, covering conservation projects,
+    // forestry programs, reforestation, community forestry, protected
+    // areas, waste-management info, and environmental/forestry
+    // organizations (Phases 11 & 13 overlap almost entirely, so this is
+    // one collection, not two). Environmental announcements also live
+    // here (resourceType 'environmental_announcement') rather than in the
+    // shared governmentAnnouncements collection — that collection's write
+    // access is Embassy-supervisor-scoped, not ministry-scoped, and
+    // widening it would affect every ministry's announcement rights, not
+    // just Environment's; this keeps the change contained to Environment's
+    // own directory, same as every other V7.0/V8.0 domain directory.
+    function isValidEnvironmentResourceType() {
+      return request.resource.data.resourceType in [
+        'conservation_project', 'forestry_program', 'reforestation_program',
+        'community_forestry', 'protected_area', 'waste_management',
+        'environmental_announcement', 'environmental_organization', 'forestry_organization'
+      ];
+    }
+
+    match /environmentResources/{resourceId} {
+      allow read: if resource.data.isActive == true || isAdmin() || isMinistryStaffOf('environment');
+
+      allow create: if (isAdmin() || isMinistryStaffOf('environment'))
+        && isNonEmptyString(request.resource.data.name)
+        && isValidEnvironmentResourceType()
+        && request.resource.data.isActive is bool
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'resourceType', 'name', 'description', 'province', 'city', 'address',
+             'phone', 'email', 'website', 'isActive', 'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (isAdmin() || isMinistryStaffOf('environment'))
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidEnvironmentResourceType()
+        && request.resource.data.isActive is bool
+        && request.resource.data.keys().hasOnly([
+             'resourceType', 'name', 'description', 'province', 'city', 'address',
+             'phone', 'email', 'website', 'isActive', 'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // waterResources — Phase 14. Its own collection (not folded into
+    // environmentResources above) because its status model is genuinely
+    // different: operational/limited/unavailable/under_maintenance rather
+    // than a simple isActive boolean, plus optional coordinates.
+    function isValidWaterFacilityType() {
+      return request.resource.data.facilityType in [
+        'well', 'water_point', 'irrigation_facility', 'water_treatment_facility', 'reservoir'
+      ];
+    }
+
+    function isValidWaterOperationalStatus() {
+      return request.resource.data.operationalStatus in ['operational', 'limited', 'unavailable', 'under_maintenance'];
+    }
+
+    match /waterResources/{resourceId} {
+      // Fully public — a facility's location/contact/operational status is
+      // safe infrastructure information (no farmer-style privacy concern),
+      // same as publicSafetyResources' emergency-facility listings.
+      allow read: if true;
+
+      allow create: if (isAdmin() || isMinistryStaffOf('environment'))
+        && isNonEmptyString(request.resource.data.name)
+        && isValidWaterFacilityType()
+        && isValidWaterOperationalStatus()
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'facilityType', 'name', 'province', 'territory', 'coordinates', 'organization',
+             'phone', 'email', 'operationalStatus', 'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (isAdmin() || isMinistryStaffOf('environment'))
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidWaterFacilityType()
+        && isValidWaterOperationalStatus()
+        && request.resource.data.keys().hasOnly([
+             'facilityType', 'name', 'province', 'territory', 'coordinates', 'organization',
+             'phone', 'email', 'operationalStatus', 'createdBy', 'createdAt', 'updatedAt'
            ]);
 
       allow delete: if isAdmin();
