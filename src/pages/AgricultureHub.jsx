@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
-import { auth } from "../firebase";
+import { addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { auth, db } from "../firebase";
 import {
   getMyAgricultureProfile,
   listActiveAgricultureProfiles,
@@ -26,12 +27,14 @@ function AgricultureHub() {
 
   const [roleFilter, setRoleFilter] = useState("all");
   const [provinceFilter, setProvinceFilter] = useState("");
+  const [productFilter, setProductFilter] = useState("");
+  const [savedOpportunityIds, setSavedOpportunityIds] = useState(new Set());
 
   const [form, setForm] = useState({ name: "", role: AGRICULTURE_ROLES[0].value, description: "", produceOrServices: "", province: "", contactMethod: "" });
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  const loadAll = useCallback(async (uid) => {
+  const loadAll = useCallback(async (currentUser) => {
     setLoading(true);
     setError("");
     try {
@@ -42,8 +45,8 @@ function AgricultureHub() {
       setProfiles(profileData);
       setOpportunities(opportunityData);
 
-      if (uid) {
-        const mine = await getMyAgricultureProfile(uid);
+      if (currentUser) {
+        const mine = await getMyAgricultureProfile(currentUser.uid);
         if (mine) {
           setMyProfile(mine);
           setForm({
@@ -52,6 +55,15 @@ function AgricultureHub() {
             province: mine.province || "", contactMethod: mine.contactMethod || "",
           });
         }
+
+        const savedSnap = await getDocs(
+          query(collection(db, "savedItems"), where("userEmail", "==", currentUser.email), where("type", "==", "agriculturalOpportunity"))
+        );
+        setSavedOpportunityIds(new Set(
+          savedSnap.docs.filter((d) => d.data().removed !== true).map((d) => d.data().opportunityId)
+        ));
+      } else {
+        setSavedOpportunityIds(new Set());
       }
     } catch (err) {
       console.error("Failed to load Agriculture Business Hub:", err);
@@ -64,7 +76,7 @@ function AgricultureHub() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
-      loadAll(currentUser?.uid);
+      loadAll(currentUser);
     });
     return () => unsubscribe();
   }, [loadAll]);
@@ -73,9 +85,13 @@ function AgricultureHub() {
     return profiles.filter((p) => {
       if (roleFilter !== "all" && p.role !== roleFilter) return false;
       if (provinceFilter.trim() && !(p.province || "").toLowerCase().includes(provinceFilter.trim().toLowerCase())) return false;
+      if (productFilter.trim()) {
+        const haystack = `${p.produceOrServices || ""} ${p.name}`.toLowerCase();
+        if (!haystack.includes(productFilter.trim().toLowerCase())) return false;
+      }
       return true;
     });
-  }, [profiles, roleFilter, provinceFilter]);
+  }, [profiles, roleFilter, provinceFilter, productFilter]);
 
   const submitProfile = async (e) => {
     e.preventDefault();
@@ -87,12 +103,38 @@ function AgricultureHub() {
     try {
       await saveMyAgricultureProfile(user.uid, form);
       setShowForm(false);
-      await loadAll(user.uid);
+      await loadAll(user);
     } catch (err) {
       console.error("Failed to save agriculture profile:", err);
       setError("Couldn't save your listing. Please try again.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const toggleSaveOpportunity = async (opportunity) => {
+    if (!user) {
+      alert("Please log in to save opportunities.");
+      return;
+    }
+    try {
+      if (savedOpportunityIds.has(opportunity.id)) {
+        const existing = await getDocs(
+          query(collection(db, "savedItems"), where("userEmail", "==", user.email), where("type", "==", "agriculturalOpportunity"), where("opportunityId", "==", opportunity.id))
+        );
+        await Promise.all(existing.docs.map((d) => updateDoc(doc(db, "savedItems", d.id), { removed: true })));
+        setSavedOpportunityIds((prev) => { const next = new Set(prev); next.delete(opportunity.id); return next; });
+      } else {
+        await addDoc(collection(db, "savedItems"), {
+          userEmail: user.email, type: "agriculturalOpportunity", opportunityId: opportunity.id,
+          title: opportunity.name, description: agriculturalOpportunityTypeLabel(opportunity.opportunityType),
+          link: "/agriculture", removed: false, createdAt: serverTimestamp(),
+        });
+        setSavedOpportunityIds((prev) => new Set(prev).add(opportunity.id));
+      }
+    } catch (err) {
+      console.error("Failed to save/unsave opportunity:", err);
+      setError("Couldn't update your saved opportunities. Please try again.");
     }
   };
 
@@ -111,7 +153,10 @@ function AgricultureHub() {
         ) : (
           <Link to="/login"><button>Log In to Join the Directory</button></Link>
         )}
-        <Link to="/marketplace?category=agriculture"><button type="button">Browse Produce &amp; Equipment Listings</button></Link>
+        <Link to="/agriculture/marketplace"><button type="button">Agriculture Marketplace</button></Link>
+        <Link to="/agriculture/farmers"><button type="button">Farmer Directory</button></Link>
+        <Link to="/agriculture/cooperatives"><button type="button">Cooperatives</button></Link>
+        <Link to="/businesses"><button type="button">Registered Trade Businesses</button></Link>
       </div>
 
       {error && <p className="register-form__error" role="alert">{error}</p>}
@@ -135,12 +180,14 @@ function AgricultureHub() {
       )}
 
       <h2>Directory</h2>
+      <p>Buyers and suppliers listed here are individuals/informal traders. Registered businesses (wholesalers, exporters, equipment companies, transport, processors, storage providers) are in the <Link to="/businesses">Business Directory</Link>.</p>
       <div className="startup-filters">
         <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} aria-label="Filter by role">
           <option value="all">All Roles</option>
           {AGRICULTURE_ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
         </select>
         <input type="text" placeholder="Province…" value={provinceFilter} onChange={(e) => setProvinceFilter(e.target.value)} aria-label="Filter by province" />
+        <input type="text" placeholder="Product or service…" value={productFilter} onChange={(e) => setProductFilter(e.target.value)} aria-label="Filter by product or service" />
       </div>
 
       {loading ? (
@@ -152,6 +199,7 @@ function AgricultureHub() {
           {filteredProfiles.map((p) => (
             <div className="card" key={p.id}>
               <span className="startup-badge">{agricultureRoleLabel(p.role)}</span>
+              {p.verified && <span className="startup-badge">Verified</span>}
               <h3>{p.name}</h3>
               {p.description && <p>{p.description}</p>}
               {p.produceOrServices && <p><strong>Produce/Services:</strong> {p.produceOrServices}</p>}
@@ -163,6 +211,7 @@ function AgricultureHub() {
       )}
 
       <h2>Agricultural Opportunities</h2>
+      <p className="startup-empty">Listings here are as submitted by the organization or ministry staff who posted them — they are not automatically verified as official government programs.</p>
       {opportunities.length === 0 ? (
         <p className="startup-empty">No opportunities listed yet.</p>
       ) : (
@@ -173,7 +222,14 @@ function AgricultureHub() {
               <h3>{o.name}</h3>
               <p>{o.description}</p>
               {o.organization && <p><strong>Organization:</strong> {o.organization}</p>}
+              {o.province && <p><strong>Province:</strong> {o.province}</p>}
+              {o.eligibility && <p><strong>Eligibility:</strong> {o.eligibility}</p>}
+              {o.deadline && <p><strong>Deadline:</strong> {o.deadline}</p>}
+              {o.amount && <p><strong>Amount:</strong> {o.amount}</p>}
               {o.applicationUrl && <p><a href={o.applicationUrl} target="_blank" rel="noopener noreferrer">Apply / Learn More</a></p>}
+              <button type="button" onClick={() => toggleSaveOpportunity(o)}>
+                {savedOpportunityIds.has(o.id) ? "Unsave" : "Save"}
+              </button>
             </div>
           ))}
         </div>

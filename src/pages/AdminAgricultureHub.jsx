@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../firebase";
+import useMinistryRole from "../hooks/useMinistryRole";
+import useUserRole from "../hooks/useUserRole";
 import {
   listAllAgricultureProfiles,
   setAgricultureProfileActive,
+  setAgricultureProfileVerified,
 } from "../services/agricultureProfilesService";
 import {
   createAgriculturalOpportunity,
@@ -18,18 +21,26 @@ import {
 import "./CrisisForms.css";
 import "./AdminCrisis.css";
 
-const EMPTY_OPPORTUNITY = { opportunityType: AGRICULTURAL_OPPORTUNITY_TYPES[0].value, name: "", description: "", organization: "", province: "", applicationUrl: "" };
+const EMPTY_OPPORTUNITY = {
+  opportunityType: AGRICULTURAL_OPPORTUNITY_TYPES[0].value, name: "", description: "",
+  organization: "", province: "", eligibility: "", deadline: "", amount: "", applicationUrl: "",
+};
 
 function AdminAgricultureHub() {
-  const [admin, setAdmin] = useState(null);
+  const [staff, setStaff] = useState(null);
+  const { ministryCode, loading: ministryLoading } = useMinistryRole();
+  const { isAdmin, loading: roleLoading } = useUserRole();
   const [profiles, setProfiles] = useState([]);
   const [opportunities, setOpportunities] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [opportunityFields, setOpportunityFields] = useState(EMPTY_OPPORTUNITY);
+  const [busyId, setBusyId] = useState(null);
+
+  const authorized = isAdmin || ministryCode === "agriculture";
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => setAdmin(user));
+    const unsubscribe = onAuthStateChanged(auth, (user) => setStaff(user));
     return () => unsubscribe();
   }, []);
 
@@ -67,6 +78,19 @@ function AdminAgricultureHub() {
     }
   };
 
+  const toggleVerified = async (profile) => {
+    setBusyId(profile.id);
+    try {
+      await setAgricultureProfileVerified(profile.id, staff, !profile.verified);
+      await loadAll();
+    } catch (err) {
+      console.error("Failed to update verification:", err);
+      setError("Couldn't update verification status. Please try again.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const submitOpportunity = async (e) => {
     e.preventDefault();
     if (!opportunityFields.name.trim()) {
@@ -74,7 +98,7 @@ function AdminAgricultureHub() {
       return;
     }
     try {
-      await createAgriculturalOpportunity(admin, opportunityFields);
+      await createAgriculturalOpportunity(staff, opportunityFields);
       setOpportunityFields(EMPTY_OPPORTUNITY);
       await loadAll();
     } catch (err) {
@@ -93,8 +117,19 @@ function AdminAgricultureHub() {
     }
   };
 
-  if (!admin) {
+  if (!staff || ministryLoading || roleLoading) {
     return <section className="register-section"><p>Checking permissions…</p></section>;
+  }
+
+  if (!authorized) {
+    return (
+      <section className="register-section">
+        <div className="card">
+          <h3>Not authorized</h3>
+          <p>This page is for Agriculture ministry staff or admins.</p>
+        </div>
+      </section>
+    );
   }
 
   return (
@@ -118,10 +153,15 @@ function AdminAgricultureHub() {
               <div className="admcrisis-list">
                 {profiles.map((profile) => (
                   <div className="admcrisis-row-inline" key={profile.id}>
-                    <span>{agricultureRoleLabel(profile.role)} — {profile.name} ({profile.status})</span>
+                    <span>{agricultureRoleLabel(profile.role)} — {profile.name} ({profile.status}{profile.verified ? ", verified" : ""})</span>
                     <button type="button" onClick={() => toggleProfile(profile)}>
                       {profile.status === "active" ? "Deactivate" : "Activate"}
                     </button>
+                    {(profile.role === "buyer" || profile.role === "supplier") && (
+                      <button type="button" onClick={() => toggleVerified(profile)} disabled={busyId === profile.id}>
+                        {profile.verified ? "Unverify" : "Verify"}
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -140,6 +180,9 @@ function AdminAgricultureHub() {
               <label className="crisisform-full"><span>Description</span><textarea value={opportunityFields.description} onChange={(e) => setOpportunityFields((p) => ({ ...p, description: e.target.value }))} /></label>
               <label><span>Organization</span><input value={opportunityFields.organization} onChange={(e) => setOpportunityFields((p) => ({ ...p, organization: e.target.value }))} /></label>
               <label><span>Province</span><input value={opportunityFields.province} onChange={(e) => setOpportunityFields((p) => ({ ...p, province: e.target.value }))} /></label>
+              <label><span>Eligibility</span><input value={opportunityFields.eligibility} onChange={(e) => setOpportunityFields((p) => ({ ...p, eligibility: e.target.value }))} placeholder="e.g. Registered cooperatives only" /></label>
+              <label><span>Deadline</span><input type="date" value={opportunityFields.deadline} onChange={(e) => setOpportunityFields((p) => ({ ...p, deadline: e.target.value }))} /></label>
+              <label><span>Amount</span><input value={opportunityFields.amount} onChange={(e) => setOpportunityFields((p) => ({ ...p, amount: e.target.value }))} placeholder="e.g. $500-$2000, or varies" /></label>
               <label><span>Application URL</span><input value={opportunityFields.applicationUrl} onChange={(e) => setOpportunityFields((p) => ({ ...p, applicationUrl: e.target.value }))} /></label>
               <div className="crisisform-actions"><button type="submit">Add Opportunity</button></div>
             </form>

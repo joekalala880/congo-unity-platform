@@ -943,7 +943,7 @@ function App() {
         <Route path="/admin/marketplace" element={<ProtectedAdmin><AdminMarketplace /></ProtectedAdmin>} />
 
         <Route path="/agriculture" element={<AgricultureHub />} />
-        <Route path="/admin/agriculture-hub" element={<ProtectedAdmin><AdminAgricultureHub /></ProtectedAdmin>} />
+        <Route path="/admin/agriculture-hub" element={<ProtectedRoute><AdminAgricultureHub /></ProtectedRoute>} />
         <Route path="/agriculture/farmers" element={<FarmerDirectory />} />
         <Route path="/agriculture/my-farms" element={<ProtectedRoute><MyFarms /></ProtectedRoute>} />
         <Route path="/admin/agriculture/farmers" element={<ProtectedRoute><AdminFarmerRegistry /></ProtectedRoute>} />
