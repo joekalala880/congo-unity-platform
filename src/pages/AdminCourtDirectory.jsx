@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { onAuthStateChanged } from "firebase/auth";
-import { auth } from "../firebase";
+import { collection, getDocs } from "firebase/firestore";
+import { auth, db } from "../firebase";
 import useMinistryRole from "../hooks/useMinistryRole";
 import useUserRole from "../hooks/useUserRole";
 import {
@@ -12,6 +13,7 @@ import {
   setCourtActive,
   updateCourt,
 } from "../services/courtDirectoryService";
+import { addCourtStaff, listCourtStaffForCourt, setCourtStaffStatus } from "../services/courtStaffService";
 import "./CrisisForms.css";
 import "./AdminCrisis.css";
 
@@ -29,6 +31,12 @@ function AdminCourtDirectory() {
   const [error, setError] = useState("");
   const [fields, setFields] = useState(EMPTY_FIELDS);
   const [editingId, setEditingId] = useState(null);
+
+  const [staffPanelCourtId, setStaffPanelCourtId] = useState(null);
+  const [staffByCourtId, setStaffByCourtId] = useState({});
+  const [staffSearch, setStaffSearch] = useState("");
+  const [staffMatches, setStaffMatches] = useState([]);
+  const [searchingStaff, setSearchingStaff] = useState(false);
 
   const authorized = isAdmin || ministryCode === "justice";
 
@@ -112,6 +120,66 @@ function AdminCourtDirectory() {
     }
   };
 
+  const openStaffPanel = async (courtId) => {
+    setStaffPanelCourtId(courtId);
+    setStaffSearch("");
+    setStaffMatches([]);
+    try {
+      const list = await listCourtStaffForCourt(courtId);
+      setStaffByCourtId((prev) => ({ ...prev, [courtId]: list }));
+    } catch (err) {
+      console.error("Failed to load court staff:", err);
+      setError("Couldn't load staff for this court. Please try again.");
+    }
+  };
+
+  const searchStaffCandidates = async (e) => {
+    e.preventDefault();
+    if (!staffSearch.trim()) return;
+    setSearchingStaff(true);
+    setStaffMatches([]);
+    try {
+      const snap = await getDocs(collection(db, "congoleseProfiles"));
+      const needle = staffSearch.trim().toLowerCase();
+      const found = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .filter((p) =>
+          [p.email, p.firstName, p.lastName, p.citizenId]
+            .filter(Boolean)
+            .some((v) => v.toLowerCase().includes(needle))
+        )
+        .slice(0, 10);
+      setStaffMatches(found);
+      if (found.length === 0) setError("No citizen matches that search.");
+    } catch (err) {
+      console.error("Failed to search citizens:", err);
+      setError("Search failed. Please try again.");
+    } finally {
+      setSearchingStaff(false);
+    }
+  };
+
+  const assignStaff = async (courtId, profile) => {
+    try {
+      const staffName = [profile.firstName, profile.lastName].filter(Boolean).join(" ") || profile.email;
+      await addCourtStaff(staff, courtId, { staffUserId: profile.userId || profile.id, staffName, staffEmail: profile.email });
+      await openStaffPanel(courtId);
+    } catch (err) {
+      console.error("Failed to assign court staff:", err);
+      setError("Couldn't assign this staff member. Please try again.");
+    }
+  };
+
+  const toggleStaffStatus = async (courtId, entry) => {
+    try {
+      await setCourtStaffStatus(courtId, entry.staffUserId, entry.status === "active" ? "inactive" : "active");
+      await openStaffPanel(courtId);
+    } catch (err) {
+      console.error("Failed to update court staff status:", err);
+      setError("Couldn't update this staff member. Please try again.");
+    }
+  };
+
   if (!staff || ministryLoading || roleLoading) {
     return <section className="register-section"><p>Checking permissions…</p></section>;
   }
@@ -179,8 +247,47 @@ function AdminCourtDirectory() {
                 <div className="admcrisis-row-actions">
                   <button type="button" onClick={() => startEdit(c)}>Edit</button>
                   <button type="button" onClick={() => toggleActive(c)}>{c.isActive ? "Deactivate" : "Activate"}</button>
+                  <button type="button" onClick={() => (staffPanelCourtId === c.id ? setStaffPanelCourtId(null) : openStaffPanel(c.id))}>
+                    {staffPanelCourtId === c.id ? "Hide Staff" : "Manage Staff"}
+                  </button>
                   <button type="button" className="admcrisis-reject" onClick={() => remove(c)}>Delete</button>
                 </div>
+
+                {staffPanelCourtId === c.id && (
+                  <div className="admcrisis-section">
+                    <h3>Staff for {c.name}</h3>
+                    {(staffByCourtId[c.id] || []).length === 0 ? (
+                      <p className="admcrisis-empty">No staff assigned yet.</p>
+                    ) : (
+                      <div className="admcrisis-list">
+                        {staffByCourtId[c.id].map((entry) => (
+                          <div className="admcrisis-row-inline" key={entry.id}>
+                            <span>{entry.staffName} ({entry.staffEmail}) · {entry.status}</span>
+                            <button type="button" onClick={() => toggleStaffStatus(c.id, entry)}>
+                              {entry.status === "active" ? "Deactivate" : "Reactivate"}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <form onSubmit={searchStaffCandidates} className="admcrisis-row-inline">
+                      <input
+                        type="text"
+                        placeholder="Search citizens by name, email, or citizen ID…"
+                        value={staffSearch}
+                        onChange={(e) => setStaffSearch(e.target.value)}
+                      />
+                      <button type="submit" disabled={searchingStaff}>{searchingStaff ? "Searching…" : "Search"}</button>
+                    </form>
+                    {staffMatches.map((profile) => (
+                      <div className="admcrisis-row-inline" key={profile.id}>
+                        <span>{[profile.firstName, profile.lastName].filter(Boolean).join(" ") || profile.email}</span>
+                        <button type="button" onClick={() => assignStaff(c.id, profile)}>Assign as Staff</button>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>

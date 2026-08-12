@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { COURT_TYPES, courtTypeLabel, listActiveCourts } from "../services/courtDirectoryService";
 import "./Crisis.css";
 import "./InvestmentPortal.css";
@@ -63,6 +64,11 @@ function CourtDirectory() {
           <option value="all">All Court Types</option>
           {COURT_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
         </select>
+      </div>
+
+      <div className="card">
+        <p>Assigned as your court's staff contact? Publish its hearing-calendar information here.</p>
+        <Link to="/court-directory/staff"><button type="button">Court Staff Portal</button></Link>
       </div>
 
       {error && <p className="register-form__error" role="alert">{error}</p>}
