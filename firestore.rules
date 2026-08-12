@@ -4084,7 +4084,14 @@ service cloud.firestore {
     }
 
     match /courtDirectory/{courtId} {
-      allow read: if resource.data.isActive == true || isAdmin() || isMinistryStaffOf('justice');
+      allow read: if resource.data.isActive == true
+        || isAdmin()
+        || isMinistryStaffOf('justice')
+        || (
+          isSignedIn()
+          && exists(/databases/$(database)/documents/courtStaff/$(courtId + '_' + request.auth.uid))
+          && get(/databases/$(database)/documents/courtStaff/$(courtId + '_' + request.auth.uid)).data.status == 'active'
+        );
 
       allow create: if (isAdmin() || isMinistryStaffOf('justice'))
         && isNonEmptyString(request.resource.data.name)
@@ -4098,7 +4105,8 @@ service cloud.firestore {
              'createdBy', 'createdAt', 'updatedAt'
            ]);
 
-      allow update: if (isAdmin() || isMinistryStaffOf('justice'))
+      allow update: if (
+        (isAdmin() || isMinistryStaffOf('justice'))
         && request.resource.data.createdAt == resource.data.createdAt
         && isNonEmptyString(request.resource.data.courtType)
         && request.resource.data.isActive is bool
@@ -4106,9 +4114,61 @@ service cloud.firestore {
              'courtType', 'name', 'province', 'city', 'address', 'phone', 'email',
              'hearingCalendarInfo', 'hearingCalendarUrl', 'isActive',
              'createdBy', 'createdAt', 'updatedAt'
-           ]);
+           ])
+      ) || (
+        // A court's own assigned staff (courtStaff/{courtId}_{uid}, active)
+        // can publish ONLY the public hearing-calendar fields for THEIR
+        // court — never courtType/name/address/isActive/etc., and never
+        // another court's doc (the deterministic ID ties the check to this
+        // specific courtId). Narrower than the Justice-ministry-wide
+        // branch above by design: this is a single court's clerk, not a
+        // ministry officer.
+        isSignedIn()
+        && exists(/databases/$(database)/documents/courtStaff/$(courtId + '_' + request.auth.uid))
+        && get(/databases/$(database)/documents/courtStaff/$(courtId + '_' + request.auth.uid)).data.status == 'active'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+             'hearingCalendarInfo', 'hearingCalendarUrl', 'updatedAt'
+           ])
+      );
 
       allow delete: if isAdmin();
+    }
+
+    // courtStaff — Justice ministry staff/admin assign a citizen as the
+    // publishing contact for one specific court (deterministic ID
+    // `${courtId}_${staffUserId}`, same dedupe trick as businessStaff/
+    // courseRegistrations). Assignment is staff-only (courts have no
+    // citizen "owner" the way businesses do), and only status can be
+    // toggled after creation — courtId/staffUserId are immutable so a
+    // reassignment is a new doc, not a mutation of an existing one.
+    match /courtStaff/{staffEntryId} {
+      allow read: if isAdmin()
+        || isMinistryStaffOf('justice')
+        || (isSignedIn() && resource.data.staffUserId == request.auth.uid);
+
+      allow create: if (isAdmin() || isMinistryStaffOf('justice'))
+        && staffEntryId == request.resource.data.courtId + '_' + request.resource.data.staffUserId
+        && isNonEmptyString(request.resource.data.staffUserId)
+        && isNonEmptyString(request.resource.data.staffName)
+        && request.resource.data.status == 'active'
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'courtId', 'staffUserId', 'staffName', 'staffEmail',
+             'status', 'addedBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (isAdmin() || isMinistryStaffOf('justice'))
+        && request.resource.data.courtId == resource.data.courtId
+        && request.resource.data.staffUserId == resource.data.staffUserId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.status in ['active', 'inactive']
+        && request.resource.data.keys().hasOnly([
+             'courtId', 'staffUserId', 'staffName', 'staffEmail',
+             'status', 'addedBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin() || isMinistryStaffOf('justice');
     }
 
     function isValidPublicSafetyType() {
