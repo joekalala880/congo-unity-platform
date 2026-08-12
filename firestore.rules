@@ -4615,5 +4615,102 @@ service cloud.firestore {
 
       allow delete: if isAdmin();
     }
+
+    // ---------- V8.0 Phase 15/16: Crop Disease Reporting & Agriculture Alerts ----------
+    // cropDiseaseReports mirrors crisisReports exactly (private reporter-
+    // filed report, never public, Agriculture ministry in place of admin-
+    // only oversight) — same "follow the Crisis Center privacy pattern"
+    // the spec asks for. publicAgricultureAlerts mirrors publicCrisisAlerts
+    // (a ministry/admin explicitly copies only safe fields across when
+    // publishing — never automatic, never the reporter's identity or exact
+    // location) but is its own standalone collection so it can also carry
+    // weather-provider-sourced alerts unrelated to any single report later
+    // (drought/flood/storm/market disruption/water shortage) — no weather
+    // data is fabricated here; this only stores what a ministry/admin
+    // explicitly enters.
+    function isValidCropDiseaseSeverity() {
+      return request.resource.data.severity in ['low', 'medium', 'high'];
+    }
+
+    match /cropDiseaseReports/{reportId} {
+      allow read: if isAdmin()
+        || isMinistryStaffOf('agriculture')
+        || (isSignedIn() && resource.data.reporterId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.reporterId == request.auth.uid
+        && isNonEmptyString(request.resource.data.crop)
+        && isNonEmptyString(request.resource.data.suspectedDisease)
+        && isValidCropDiseaseSeverity()
+        && request.resource.data.status in ['submitted']
+        && request.resource.data.adminMessage == ''
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'reporterId', 'farmerId', 'crop', 'suspectedDisease', 'description',
+             'province', 'territory', 'approximateLocation', 'severity', 'dateObserved',
+             'photoUrl', 'status', 'adminMessage', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if request.resource.data.reporterId == resource.data.reporterId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidCropDiseaseSeverity()
+        && request.resource.data.status in ['submitted', 'under_review', 'more_info_requested', 'verified', 'rejected']
+        && request.resource.data.keys().hasOnly([
+             'reporterId', 'farmerId', 'crop', 'suspectedDisease', 'description',
+             'province', 'territory', 'approximateLocation', 'severity', 'dateObserved',
+             'photoUrl', 'status', 'adminMessage', 'createdAt', 'updatedAt'
+           ])
+        && (
+          ((isAdmin() || isMinistryStaffOf('agriculture')) && resource.data.reporterId != request.auth.uid)
+          || (
+            isSignedIn() && resource.data.reporterId == request.auth.uid
+            && resource.data.status in ['submitted', 'more_info_requested']
+            && request.resource.data.status in ['submitted', 'more_info_requested']
+            && request.resource.data.adminMessage == resource.data.adminMessage
+          )
+        );
+
+      allow delete: if isAdmin()
+        || (isSignedIn() && resource.data.reporterId == request.auth.uid && resource.data.status == 'submitted');
+    }
+
+    function isValidAgricultureAlertCategory() {
+      return request.resource.data.alertCategory in [
+        'drought', 'flood', 'storm', 'crop_disease', 'pest_outbreak', 'market_disruption', 'water_shortage'
+      ];
+    }
+
+    match /publicAgricultureAlerts/{alertId} {
+      allow read: if true;
+
+      allow create: if (isAdmin() || isMinistryStaffOf('agriculture'))
+        && isNonEmptyString(request.resource.data.title)
+        && isNonEmptyString(request.resource.data.description)
+        && isValidAgricultureAlertCategory()
+        && isValidCropDiseaseSeverity()
+        && request.resource.data.status in ['active', 'expired']
+        && request.resource.data.verifiedBy is string
+        && request.resource.data.publishedAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'alertCategory', 'title', 'description', 'province', 'territory', 'severity',
+             'startDate', 'endDate', 'safetyGuidance', 'verifiedBy', 'sourceCropDiseaseReportId',
+             'status', 'publishedAt', 'updatedAt'
+           ]);
+
+      allow update: if (isAdmin() || isMinistryStaffOf('agriculture'))
+        && request.resource.data.publishedAt == resource.data.publishedAt
+        && isValidAgricultureAlertCategory()
+        && isValidCropDiseaseSeverity()
+        && request.resource.data.status in ['active', 'expired']
+        && request.resource.data.keys().hasOnly([
+             'alertCategory', 'title', 'description', 'province', 'territory', 'severity',
+             'startDate', 'endDate', 'safetyGuidance', 'verifiedBy', 'sourceCropDiseaseReportId',
+             'status', 'publishedAt', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin();
+    }
   }
 }
