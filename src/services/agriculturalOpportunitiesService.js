@@ -3,17 +3,35 @@ import { db } from "../firebase";
 
 const COLLECTION = "agriculturalOpportunities";
 
-export async function createAgriculturalOpportunity(adminUser, fields) {
+export async function createAgriculturalOpportunity(staffUser, fields) {
   await addDoc(collection(db, COLLECTION), {
     opportunityType: fields.opportunityType,
     name: fields.name,
     description: fields.description || "",
     organization: fields.organization || "",
     province: fields.province || "",
+    eligibility: fields.eligibility || "",
+    deadline: fields.deadline || "",
+    amount: fields.amount || "",
     applicationUrl: fields.applicationUrl || "",
     status: "active",
-    createdBy: adminUser.uid,
+    createdBy: staffUser.uid,
     createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function updateAgriculturalOpportunity(opportunityId, fields) {
+  await updateDoc(doc(db, COLLECTION, opportunityId), {
+    opportunityType: fields.opportunityType,
+    name: fields.name,
+    description: fields.description || "",
+    organization: fields.organization || "",
+    province: fields.province || "",
+    eligibility: fields.eligibility || "",
+    deadline: fields.deadline || "",
+    amount: fields.amount || "",
+    applicationUrl: fields.applicationUrl || "",
     updatedAt: serverTimestamp(),
   });
 }

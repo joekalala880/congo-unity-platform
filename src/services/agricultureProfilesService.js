@@ -8,6 +8,10 @@ export async function getMyAgricultureProfile(uid) {
   return snap.exists() ? { id: snap.id, ...snap.data() } : null;
 }
 
+// merge:true — an owner's plain content edit must never silently clear an
+// existing ministry `verified` flag (firestore.rules pins that field's
+// value unchanged for owner writes; a non-merge overwrite would drop the
+// key entirely and get rejected).
 export async function saveMyAgricultureProfile(uid, fields) {
   await setDoc(doc(db, COLLECTION, uid), {
     name: fields.name,
@@ -18,7 +22,7 @@ export async function saveMyAgricultureProfile(uid, fields) {
     contactMethod: fields.contactMethod,
     status: "active",
     updatedAt: serverTimestamp(),
-  });
+  }, { merge: true });
 }
 
 export async function setAgricultureProfileActive(uid, active) {
@@ -36,4 +40,15 @@ export async function listActiveAgricultureProfiles() {
 export async function listAllAgricultureProfiles() {
   const snapshot = await getDocs(collection(db, COLLECTION));
   return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
+// Agriculture-ministry-only in practice (firestore.rules blocks the owner
+// from setting these).
+export async function setAgricultureProfileVerified(uid, staffUser, verified) {
+  await updateDoc(doc(db, COLLECTION, uid), {
+    verified,
+    verifiedBy: verified ? staffUser.uid : "",
+    verifiedAt: verified ? serverTimestamp() : null,
+    updatedAt: serverTimestamp(),
+  });
 }

@@ -19,6 +19,10 @@ export const AGRICULTURAL_OPPORTUNITY_TYPES = [
   { value: "grant", label: "Grant" },
   { value: "training", label: "Training" },
   { value: "equipment_financing", label: "Equipment Financing" },
+  { value: "cooperative_support", label: "Cooperative Support" },
+  { value: "youth_agriculture", label: "Youth Agriculture Program" },
+  { value: "women_in_agriculture", label: "Women in Agriculture Program" },
+  { value: "financing", label: "Financing Opportunity" },
 ];
 
 export function agriculturalOpportunityTypeLabel(value) {
