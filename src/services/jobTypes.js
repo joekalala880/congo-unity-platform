@@ -9,7 +9,17 @@ export const JOB_CATEGORIES = [
   "Trades & Labor",
   "Nonprofit & Community",
   "Hospitality",
+  "Agriculture",
   "Other",
+];
+
+// V8.0 Phase 8 — sub-areas within the "Agriculture" category. `category`
+// itself is free-text (no rules enum), so these are search suggestions
+// only, matched against the existing title/description text search on the
+// Jobs page — no schema change needed.
+export const AGRICULTURE_JOB_AREAS = [
+  "Farming", "Agronomy", "Veterinary", "Logistics", "Food Processing",
+  "Agriculture Technology", "Research", "Seasonal Work", "Internship",
 ];
 
 export const JOB_TYPES = ["Full-time", "Part-time", "Contract", "Internship", "Volunteer"];

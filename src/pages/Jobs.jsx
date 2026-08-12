@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
 import { addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { auth, db } from "../firebase";
@@ -19,6 +19,7 @@ function JobCardSkeleton() {
 }
 
 function Jobs() {
+  const [searchParams] = useSearchParams();
   const [user, setUser] = useState(null);
   const [jobs, setJobs] = useState([]);
   const [savedJobIds, setSavedJobIds] = useState({}); // jobId -> savedItems doc id
@@ -28,7 +29,7 @@ function Jobs() {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [locationTypeFilter, setLocationTypeFilter] = useState("all");
-  const [categoryFilter, setCategoryFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState(searchParams.get("category") || "all");
   const [experienceFilter, setExperienceFilter] = useState("all");
   const [locationSearch, setLocationSearch] = useState("");
 

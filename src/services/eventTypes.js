@@ -11,6 +11,7 @@ export const EVENT_CATEGORIES = [
   "Sports",
   "Government or Civic Event",
   "Online Event",
+  "Agriculture Event",
 ];
 
 export const ONLINE_OR_IN_PERSON = [

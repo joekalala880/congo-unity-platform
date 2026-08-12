@@ -690,7 +690,7 @@ service cloud.firestore {
       return request.resource.data.category in [
         'Community Meetup', 'Cultural Event', 'Business Networking', 'Career Event',
         'Education', 'Fundraiser', 'Religious Event', 'Sports',
-        'Government or Civic Event', 'Online Event'
+        'Government or Civic Event', 'Online Event', 'Agriculture Event'
       ];
     }
 
