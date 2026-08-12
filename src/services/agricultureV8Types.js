@@ -41,3 +41,32 @@ export const FARM_STATUS_LABELS = {
   active: "Active",
   suspended: "Suspended",
 };
+
+// Agriculture Marketplace / Crop-Produce Listings (V8.0 Phases 4 & 6) —
+// these back marketplaceListings.agricultureCategory, reused as-is from
+// V6.0 Phase 8, not a new listing collection.
+export const AGRICULTURE_MARKETPLACE_CATEGORIES = [
+  { value: "crops", label: "Crops" },
+  { value: "produce", label: "Produce" },
+  { value: "livestock", label: "Livestock" },
+  { value: "seeds", label: "Seeds" },
+  { value: "fertilizer", label: "Fertilizer" },
+  { value: "farm_equipment", label: "Farm Equipment" },
+  { value: "tools", label: "Tools" },
+  { value: "agricultural_services", label: "Agricultural Services" },
+  { value: "transport_logistics", label: "Transport / Logistics" },
+  { value: "storage", label: "Storage" },
+  { value: "processing_services", label: "Processing Services" },
+];
+
+export function agricultureMarketplaceCategoryLabel(value) {
+  return AGRICULTURE_MARKETPLACE_CATEGORIES.find((c) => c.value === value)?.label || value;
+}
+
+export const AVAILABILITY_STATUS_LABELS = {
+  available: "Available",
+  reserved: "Reserved",
+  sold: "Sold",
+  expired: "Expired",
+  suspended: "Suspended",
+};

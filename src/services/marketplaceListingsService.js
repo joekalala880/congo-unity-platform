@@ -13,8 +13,12 @@ import { db } from "../firebase";
 
 const COLLECTION = "marketplaceListings";
 
+// Agriculture-specific fields (V8.0 Phases 4/6) are only ever included when
+// the caller passes a category of 'agriculture' — every other category's
+// listings never see these keys at all, so this stays a no-op for the
+// existing non-agriculture marketplace flows.
 function buildFieldPayload(fields) {
-  return {
+  const payload = {
     title: fields.title || "",
     description: fields.description || "",
     category: fields.category || "agriculture",
@@ -24,6 +28,16 @@ function buildFieldPayload(fields) {
     quantity: fields.quantity || "",
     contactPreference: fields.contactPreference || "",
   };
+  if (payload.category === "agriculture") {
+    payload.agricultureCategory = fields.agricultureCategory || "produce";
+    payload.variety = fields.variety || "";
+    payload.harvestDate = fields.harvestDate || "";
+    payload.availableFrom = fields.availableFrom || "";
+    payload.availableUntil = fields.availableUntil || "";
+    payload.availabilityStatus = fields.availabilityStatus || "available";
+    payload.photos = Array.isArray(fields.photos) ? fields.photos : [];
+  }
+  return payload;
 }
 
 export async function createListing(user, fields, { submitForApproval } = {}) {
@@ -74,11 +88,29 @@ export async function listApprovedListings() {
   return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
 }
 
+// V8.0 Agriculture Marketplace / Crop-Produce Listings — same collection,
+// filtered to category 'agriculture' (query-constrained on `status`, same
+// safety reasoning as listApprovedListings — the read rule's public branch
+// depends on `status`, so the query must constrain that field).
+export async function listApprovedAgricultureListings() {
+  const snapshot = await getDocs(
+    query(collection(db, COLLECTION), where("status", "==", "approved"), where("category", "==", "agriculture"))
+  );
+  return snapshot.docs.map((d) => ({ id: d.id, ...d.data() }));
+}
+
 export async function listMyListings(uid) {
   const snapshot = await getDocs(query(collection(db, COLLECTION), where("ownerUserId", "==", uid)));
   return snapshot.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+}
+
+// Produce availability (V8.0 Phase 6) — separate from the moderation
+// `status` above; only usable once a listing is 'approved' (firestore.rules
+// enforces this and blocks 'suspended', a moderation-only value).
+export async function setListingAvailabilityStatus(listingId, availabilityStatus) {
+  await updateDoc(doc(db, COLLECTION, listingId), { availabilityStatus, updatedAt: serverTimestamp() });
 }
 
 export async function listAllListings() {
