@@ -28,6 +28,9 @@ const STRANGER_EMAIL = "stranger@example.com";
 const ADMIN_UID = "market-admin-1";
 const ADMIN_EMAIL = "admin@example.com";
 
+const AG_STAFF_UID = "market-ag-staff-1";
+const AG_STAFF_EMAIL = "marketagstaff@example.com";
+
 beforeAll(async () => {
   testEnv = await initializeTestEnvironment({
     projectId: "congo-unity-test-marketplace",
@@ -60,6 +63,10 @@ beforeEach(async () => {
     await setDoc(doc(db, "congoleseProfiles", ADMIN_UID), {
       userId: ADMIN_UID, email: ADMIN_EMAIL, role: "admin", status: "verified",
     });
+    await setDoc(doc(db, "congoleseProfiles", AG_STAFF_UID), {
+      userId: AG_STAFF_UID, email: AG_STAFF_EMAIL, role: "citizen", status: "verified",
+      ministryCode: "agriculture", ministryRole: "ministry_staff",
+    });
   });
 });
 
@@ -67,6 +74,7 @@ function ownerDb() { return testEnv.authenticatedContext(OWNER_UID, { email: OWN
 function buyerDb() { return testEnv.authenticatedContext(BUYER_UID, { email: BUYER_EMAIL }).firestore(); }
 function strangerDb() { return testEnv.authenticatedContext(STRANGER_UID, { email: STRANGER_EMAIL }).firestore(); }
 function adminDb() { return testEnv.authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL }).firestore(); }
+function agStaffDb() { return testEnv.authenticatedContext(AG_STAFF_UID, { email: AG_STAFF_EMAIL }).firestore(); }
 function anonDb() { return testEnv.unauthenticatedContext().firestore(); }
 
 function listingPayload(overrides = {}) {
@@ -184,5 +192,43 @@ describe("marketplaceInquiries — deterministic ID, owner-triaged, no self-inqu
 
     await assertFails(updateDoc(doc(buyerDb(), "marketplaceInquiries", inquiryId), { status: "responded", updatedAt: serverTimestamp() }));
     await assertSucceeds(updateDoc(doc(ownerDb(), "marketplaceInquiries", inquiryId), { status: "responded", updatedAt: serverTimestamp() }));
+  });
+});
+
+describe("marketplaceListings — V8.0 agriculture extension (availabilityStatus, ministry oversight)", () => {
+  it("an invalid agricultureCategory is rejected on create", async () => {
+    await assertFails(
+      addDoc(collection(ownerDb(), "marketplaceListings"), listingPayload({
+        agricultureCategory: "not_a_real_type",
+      }))
+    );
+  });
+
+  it("owner can self-service availabilityStatus once approved; cannot self-suspend", async () => {
+    const listingId = await seedListing({ status: "approved", agricultureCategory: "produce", availabilityStatus: "available" });
+    await assertSucceeds(updateDoc(doc(ownerDb(), "marketplaceListings", listingId), { availabilityStatus: "sold", updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(ownerDb(), "marketplaceListings", listingId), { availabilityStatus: "suspended", updatedAt: serverTimestamp() }));
+  });
+
+  it("owner cannot touch other fields via the availabilityStatus-only branch", async () => {
+    const listingId = await seedListing({ status: "approved", agricultureCategory: "produce", availabilityStatus: "available" });
+    await assertFails(
+      updateDoc(doc(ownerDb(), "marketplaceListings", listingId), {
+        availabilityStatus: "sold", price: "$999", updatedAt: serverTimestamp(),
+      })
+    );
+  });
+
+  it("Agriculture ministry staff can read a listing pending approval (oversight)", async () => {
+    const listingId = await seedListing({ status: "pending_approval" });
+    await assertSucceeds(getDoc(doc(agStaffDb(), "marketplaceListings", listingId)));
+    await assertFails(getDoc(doc(strangerDb(), "marketplaceListings", listingId)));
+  });
+
+  it("Agriculture ministry staff can approve a pending agriculture listing", async () => {
+    const listingId = await seedListing({ status: "pending_approval" });
+    await assertSucceeds(
+      updateDoc(doc(agStaffDb(), "marketplaceListings", listingId), { status: "approved", updatedAt: serverTimestamp() })
+    );
   });
 });

@@ -87,7 +87,6 @@ function ownerDb() { return testEnv.authenticatedContext(OWNER_UID, { email: OWN
 function strangerDb() { return testEnv.authenticatedContext(STRANGER_UID, { email: STRANGER_EMAIL }).firestore(); }
 function agStaffDb() { return testEnv.authenticatedContext(AG_STAFF_UID, { email: AG_STAFF_EMAIL }).firestore(); }
 function neutralMemberDb() { return testEnv.authenticatedContext(NEUTRAL_MEMBER_UID, { email: NEUTRAL_MEMBER_EMAIL }).firestore(); }
-function agAdminDb() { return testEnv.authenticatedContext(AG_ADMIN_UID, { email: AG_ADMIN_EMAIL }).firestore(); }
 function healthStaffDb() { return testEnv.authenticatedContext(HEALTH_STAFF_UID, { email: HEALTH_STAFF_EMAIL }).firestore(); }
 function adminDb() { return testEnv.authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL }).firestore(); }
 function anonDb() { return testEnv.unauthenticatedContext().firestore(); }
@@ -151,6 +150,11 @@ describe("farmers — self-service registry, verification-gated visibility", () 
     const farmerId = await seedFarmer({ verificationStatus: "verified" });
     await assertSucceeds(updateDoc(doc(agStaffDb(), "farmers", farmerId), { status: "suspended", updatedAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(ownerDb(), "farmers", farmerId), { status: "active", updatedAt: serverTimestamp() }));
+  });
+
+  it("Super Admin can also verify a farmer (fallback, independent of ministry role)", async () => {
+    const farmerId = await seedFarmer();
+    await assertSucceeds(updateDoc(doc(adminDb(), "farmers", farmerId), { verificationStatus: "verified", reviewNotes: "", updatedAt: serverTimestamp() }));
   });
 
   it("public read only surfaces verified AND active farmers", async () => {
