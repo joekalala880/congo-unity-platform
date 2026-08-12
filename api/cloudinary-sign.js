@@ -100,6 +100,7 @@ export default async function handler(req, res) {
       driverLicense: `serviceApplications/${decodedToken.uid}/driverLicense`,
       policeClearance: `serviceApplications/${decodedToken.uid}/policeClearance`,
       civilStatus: `serviceApplications/${decodedToken.uid}/civilStatus`,
+      environmentalPermit: `serviceApplications/${decodedToken.uid}/environmentalPermit`,
       resume: `jobApplications/${decodedToken.uid}/resumes`,
     };
     const { service } = req.body || {};

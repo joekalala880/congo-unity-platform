@@ -33,6 +33,22 @@ export const SERVICE_TYPES = {
     label: "Civil Record Correction Request",
     route: "civil-record-correction",
   },
+  environmental_permit: {
+    label: "Environmental Permit Application",
+    route: "environmental-permit",
+  },
+  forestry_permit: {
+    label: "Forestry Permit Application",
+    route: "forestry-permit",
+  },
+  water_use_permit: {
+    label: "Water-Use Permit Application",
+    route: "water-use-permit",
+  },
+  waste_management_permit: {
+    label: "Waste-Management Permit Application",
+    route: "waste-management-permit",
+  },
 };
 
 // Mirrors serviceTypeMinistryCode() in firestore.rules exactly — client-
@@ -44,6 +60,9 @@ export function serviceTypeMinistryCode(serviceType) {
   if (serviceType === "driver_license") return "transport";
   if (["police_clearance", "marriage_certificate", "death_certificate", "residence_certificate", "civil_record_correction"].includes(serviceType)) {
     return "justice";
+  }
+  if (["environmental_permit", "forestry_permit", "water_use_permit", "waste_management_permit"].includes(serviceType)) {
+    return "environment";
   }
   return null;
 }
@@ -61,6 +80,16 @@ export const CIVIL_STATUS_SERVICE_TYPES = [
   "civil_record_correction",
 ];
 
+// V8.0 — same "one generic form, no near-duplicate pages" reuse the 4
+// civil status types already established, applied to the 4 Environment
+// permit types (EnvironmentalPermitApplication.jsx).
+export const ENVIRONMENTAL_PERMIT_SERVICE_TYPES = [
+  "environmental_permit",
+  "forestry_permit",
+  "water_use_permit",
+  "waste_management_permit",
+];
+
 export const STATUS_LABELS = {
   draft: "Draft",
   submitted: "Submitted",
@@ -69,6 +98,11 @@ export const STATUS_LABELS = {
   approved: "Approved",
   rejected: "Rejected",
   withdrawn: "Withdrawn",
+  // Permit-specific (V8.0) — the shared status field has no rules-level
+  // enum (see firestore.rules' comment on serviceApplications' decider
+  // update branch), so these are usable the moment a decider sets them.
+  expired: "Expired",
+  renewed: "Renewed",
 };
 
 // Returns just the color-key suffix (e.g. "approved") — each page prefixes
@@ -82,6 +116,8 @@ export function statusBadgeSuffix(status) {
   if (status === "more_information_required") return "info";
   if (status === "withdrawn") return "withdrawn";
   if (status === "submitted") return "submitted";
+  if (status === "expired") return "rejected";
+  if (status === "renewed") return "approved";
   return "draft";
 }
 
@@ -195,6 +231,15 @@ export const CORRECTION_RECORD_TYPES = [
   { value: "death_certificate", label: "Death Certificate" },
 ];
 
+// Environment permit document types — one shared list across all 4 permit
+// types, same "broadly the same kind of supporting evidence" reasoning as
+// CIVIL_STATUS_DOCUMENT_TYPES above.
+export const ENVIRONMENTAL_PERMIT_DOCUMENT_TYPES = [
+  { value: "applicant_id", label: "Applicant Identification", required: true },
+  { value: "site_or_activity_plan", label: "Site/Activity Plan (if applicable)", required: false },
+  { value: "supporting_document", label: "Additional Supporting Document", required: false },
+];
+
 // Which document-type list applies to a given serviceType — lets the
 // generic list/detail pages (citizen and admin) render document labels
 // without hardcoding a single service's document set.
@@ -207,4 +252,8 @@ export const DOCUMENT_TYPES_BY_SERVICE = {
   death_certificate: CIVIL_STATUS_DOCUMENT_TYPES,
   residence_certificate: CIVIL_STATUS_DOCUMENT_TYPES,
   civil_record_correction: CIVIL_STATUS_DOCUMENT_TYPES,
+  environmental_permit: ENVIRONMENTAL_PERMIT_DOCUMENT_TYPES,
+  forestry_permit: ENVIRONMENTAL_PERMIT_DOCUMENT_TYPES,
+  water_use_permit: ENVIRONMENTAL_PERMIT_DOCUMENT_TYPES,
+  waste_management_permit: ENVIRONMENTAL_PERMIT_DOCUMENT_TYPES,
 };

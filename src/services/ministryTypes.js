@@ -62,4 +62,16 @@ export const MINISTRY_SEED_LIST = [
     description: "Trade, business registration, and economic policy.",
     serviceTypes: [],
   },
+  {
+    code: "agriculture",
+    name: "Ministry of Agriculture",
+    description: "Farmer/cooperative registry, agricultural trade, and rural development.",
+    serviceTypes: [],
+  },
+  {
+    code: "environment",
+    name: "Ministry of Environment",
+    description: "Conservation, forestry, water resources, and environmental permits.",
+    serviceTypes: ["environmental_permit", "forestry_permit", "water_use_permit", "waste_management_permit"],
+  },
 ];

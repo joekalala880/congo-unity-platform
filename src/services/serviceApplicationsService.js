@@ -89,6 +89,11 @@ function buildFieldPayload(fields) {
     residenceSince: fields.residenceSince || "",
     correctionRecordType: fields.correctionRecordType || "",
     correctionDetails: fields.correctionDetails || "",
+    // Environmental/forestry/water-use/waste-management permit fields
+    // (Environment Portal, V8.0).
+    permitActivityDescription: fields.permitActivityDescription || "",
+    permitLocation: fields.permitLocation || "",
+    permitPeriodRequested: fields.permitPeriodRequested || "",
     // Cloudinary publicId only — never a raw file or a permanently public
     // URL. uploadedAt is a plain client Date rather than serverTimestamp()
     // because Firestore doesn't allow server-timestamp sentinels inside
