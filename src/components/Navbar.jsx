@@ -156,6 +156,8 @@ function Navbar() {
           <Link to="/court-directory" onClick={closeMenu}>Court Directory</Link>
           {user && <Link to="/court-directory/staff" onClick={closeMenu}>Court Staff Portal</Link>}
           <Link to="/public-safety" onClick={closeMenu}>Public Safety Directory</Link>
+          <Link to="/environment" onClick={closeMenu}>Environment Portal</Link>
+          <Link to="/environment/water-resources" onClick={closeMenu}>Water Resources</Link>
         </NavGroup>
 
         {user && (

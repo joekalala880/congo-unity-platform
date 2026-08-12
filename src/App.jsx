@@ -17,6 +17,12 @@ import PassportApplication from "./pages/PassportApplication";
 import DriverLicenseApplication from "./pages/DriverLicenseApplication";
 import PoliceClearanceApplication from "./pages/PoliceClearanceApplication";
 import CivilStatusApplication from "./pages/CivilStatusApplication";
+import EnvironmentalPermitApplication from "./pages/EnvironmentalPermitApplication";
+import EnvironmentPortal from "./pages/EnvironmentPortal";
+import WaterResources from "./pages/WaterResources";
+import AdminEnvironmentResources from "./pages/AdminEnvironmentResources";
+import AdminWaterResources from "./pages/AdminWaterResources";
+import EnvironmentMinistryDashboard from "./pages/EnvironmentMinistryDashboard";
 import VerifyPoliceClearance from "./pages/VerifyPoliceClearance";
 import JusticeMinistryDashboard from "./pages/JusticeMinistryDashboard";
 import LegalAidDirectory from "./pages/LegalAidDirectory";
@@ -604,6 +610,43 @@ function App() {
           }
         />
         <Route path="/verify/police-clearance/:certificateNumber" element={<VerifyPoliceClearance />} />
+        <Route
+          path="/government/services/environmental-permit"
+          element={
+            <ProtectedRoute>
+              <EnvironmentalPermitApplication serviceType="environmental_permit" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/government/services/forestry-permit"
+          element={
+            <ProtectedRoute>
+              <EnvironmentalPermitApplication serviceType="forestry_permit" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/government/services/water-use-permit"
+          element={
+            <ProtectedRoute>
+              <EnvironmentalPermitApplication serviceType="water_use_permit" />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/government/services/waste-management-permit"
+          element={
+            <ProtectedRoute>
+              <EnvironmentalPermitApplication serviceType="waste_management_permit" />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="/environment" element={<EnvironmentPortal />} />
+        <Route path="/environment/water-resources" element={<WaterResources />} />
+        <Route path="/admin/environment/resources" element={<ProtectedRoute><AdminEnvironmentResources /></ProtectedRoute>} />
+        <Route path="/admin/environment/water-resources" element={<ProtectedRoute><AdminWaterResources /></ProtectedRoute>} />
+        <Route path="/admin/environment/dashboard" element={<ProtectedMinistryStaff><EnvironmentMinistryDashboard /></ProtectedMinistryStaff>} />
         <Route
           path="/admin/justice/dashboard"
           element={

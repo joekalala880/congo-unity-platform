@@ -94,6 +94,9 @@ function AdminDashboard() {
         <Link to="/admin/agriculture/cooperatives">Cooperative Registry Administration</Link>
         <Link to="/admin/agriculture/crop-disease">Crop Disease Reports &amp; Alerts</Link>
         <Link to="/admin/agriculture/dashboard">Agriculture Ministry Dashboard</Link>
+        <Link to="/admin/environment/resources">Environment Portal Administration</Link>
+        <Link to="/admin/environment/water-resources">Water Resources Administration</Link>
+        <Link to="/admin/environment/dashboard">Environment Ministry Dashboard</Link>
       </aside>
 
       <main className="admin-main">
