@@ -5,10 +5,12 @@ import { auth } from "../firebase";
 import {
   closeListing,
   getListing,
+  setListingAvailabilityStatus,
   submitListingForApproval,
   updateListingContent,
 } from "../services/marketplaceListingsService";
 import { MARKETPLACE_CATEGORIES, LISTING_STATUS_LABELS } from "../services/marketplaceTypes";
+import { AGRICULTURE_MARKETPLACE_CATEGORIES, AVAILABILITY_STATUS_LABELS } from "../services/agricultureV8Types";
 import "./CrisisForms.css";
 import "./StartupHubPlatform.css";
 
@@ -42,6 +44,11 @@ function EditMarketplaceListing() {
             unit: data.unit || "",
             quantity: data.quantity || "",
             contactPreference: data.contactPreference || "",
+            agricultureCategory: data.agricultureCategory || AGRICULTURE_MARKETPLACE_CATEGORIES[0].value,
+            variety: data.variety || "",
+            harvestDate: data.harvestDate || "",
+            availableFrom: data.availableFrom || "",
+            availableUntil: data.availableUntil || "",
           });
         }
       } catch (err) {
@@ -101,6 +108,16 @@ function EditMarketplaceListing() {
     }
   };
 
+  const handleAvailabilityChange = async (availabilityStatus) => {
+    try {
+      await setListingAvailabilityStatus(listingId, availabilityStatus);
+      setListing((prev) => ({ ...prev, availabilityStatus }));
+    } catch (err) {
+      console.error("Failed to update availability:", err);
+      setError("Couldn't update availability. Please try again.");
+    }
+  };
+
   if (loading) {
     return <section className="register-section"><p>Loading…</p></section>;
   }
@@ -129,6 +146,19 @@ function EditMarketplaceListing() {
       {successMessage && <p className="register-form__success" role="status">{successMessage}</p>}
       {error && <p className="register-form__error" role="alert">{error}</p>}
 
+      {listing.status === "approved" && listing.category === "agriculture" && (
+        <div className="card">
+          <h3>Availability</h3>
+          <p>Current: {AVAILABILITY_STATUS_LABELS[listing.availabilityStatus] || listing.availabilityStatus}</p>
+          <select value={listing.availabilityStatus || "available"} onChange={(e) => handleAvailabilityChange(e.target.value)}>
+            <option value="available">Available</option>
+            <option value="reserved">Reserved</option>
+            <option value="sold">Sold</option>
+            <option value="expired">Expired</option>
+          </select>
+        </div>
+      )}
+
       <form className="register-form crisisform" onSubmit={handleSave}>
         <label className="crisisform-full"><span>Title</span><input name="title" value={fields.title} onChange={handleChange} /></label>
         <label className="crisisform-full"><span>Description</span><textarea name="description" value={fields.description} onChange={handleChange} /></label>
@@ -144,6 +174,20 @@ function EditMarketplaceListing() {
         <label><span>Unit</span><input name="unit" value={fields.unit} onChange={handleChange} /></label>
         <label><span>Quantity Available</span><input name="quantity" value={fields.quantity} onChange={handleChange} /></label>
         <label><span>Preferred Contact Method</span><input name="contactPreference" value={fields.contactPreference} onChange={handleChange} /></label>
+
+        {fields.category === "agriculture" && (
+          <>
+            <label><span>Agriculture Type</span>
+              <select name="agricultureCategory" value={fields.agricultureCategory} onChange={handleChange}>
+                {AGRICULTURE_MARKETPLACE_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+              </select>
+            </label>
+            <label><span>Variety (optional)</span><input name="variety" value={fields.variety} onChange={handleChange} /></label>
+            <label><span>Harvest Date (optional)</span><input type="date" name="harvestDate" value={fields.harvestDate} onChange={handleChange} /></label>
+            <label><span>Available From (optional)</span><input type="date" name="availableFrom" value={fields.availableFrom} onChange={handleChange} /></label>
+            <label><span>Available Until (optional)</span><input type="date" name="availableUntil" value={fields.availableUntil} onChange={handleChange} /></label>
+          </>
+        )}
 
         <div className="crisisform-actions">
           <button type="submit" disabled={isSubmitting}>{isSubmitting ? "Saving…" : "Save Changes"}</button>

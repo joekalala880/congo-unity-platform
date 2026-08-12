@@ -5,6 +5,7 @@ import { auth } from "../firebase";
 import { getListing } from "../services/marketplaceListingsService";
 import { sendInquiry } from "../services/marketplaceInquiriesService";
 import { marketplaceCategoryLabel } from "../services/marketplaceTypes";
+import { AVAILABILITY_STATUS_LABELS, agricultureMarketplaceCategoryLabel } from "../services/agricultureV8Types";
 import ReportContentButton from "../components/ReportContentButton";
 import "./CrisisForms.css";
 import "./StartupHubPlatform.css";
@@ -92,6 +93,17 @@ function MarketplaceListingDetails() {
         {listing.quantity && <p><strong>Quantity Available:</strong> {listing.quantity}</p>}
         {listing.province && <p><strong>Province:</strong> {listing.province}</p>}
         {listing.contactPreference && <p><strong>Preferred Contact:</strong> {listing.contactPreference}</p>}
+        {listing.category === "agriculture" && (
+          <>
+            {listing.agricultureCategory && <p><strong>Type:</strong> {agricultureMarketplaceCategoryLabel(listing.agricultureCategory)}</p>}
+            {listing.variety && <p><strong>Variety:</strong> {listing.variety}</p>}
+            {listing.harvestDate && <p><strong>Harvest Date:</strong> {listing.harvestDate}</p>}
+            {(listing.availableFrom || listing.availableUntil) && (
+              <p><strong>Available:</strong> {listing.availableFrom || "—"} to {listing.availableUntil || "—"}</p>
+            )}
+            {listing.availabilityStatus && <p><strong>Status:</strong> {AVAILABILITY_STATUS_LABELS[listing.availabilityStatus]}</p>}
+          </>
+        )}
       </div>
 
       {!isOwner && (

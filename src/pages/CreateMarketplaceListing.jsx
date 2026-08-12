@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { auth } from "../firebase";
 import { createListing } from "../services/marketplaceListingsService";
 import { MARKETPLACE_CATEGORIES } from "../services/marketplaceTypes";
+import { AGRICULTURE_MARKETPLACE_CATEGORIES } from "../services/agricultureV8Types";
 import "./CrisisForms.css";
 import "./StartupHubPlatform.css";
 
@@ -15,6 +16,11 @@ const EMPTY_FIELDS = {
   unit: "",
   quantity: "",
   contactPreference: "",
+  agricultureCategory: AGRICULTURE_MARKETPLACE_CATEGORIES[0].value,
+  variety: "",
+  harvestDate: "",
+  availableFrom: "",
+  availableUntil: "",
 };
 
 function CreateMarketplaceListing() {
@@ -99,6 +105,20 @@ function CreateMarketplaceListing() {
         <label><span>Unit</span><input name="unit" value={fields.unit} onChange={handleChange} placeholder="e.g. per kg, per hour" /></label>
         <label><span>Quantity Available</span><input name="quantity" value={fields.quantity} onChange={handleChange} /></label>
         <label><span>Preferred Contact Method</span><input name="contactPreference" value={fields.contactPreference} onChange={handleChange} placeholder="e.g. phone, email" /></label>
+
+        {fields.category === "agriculture" && (
+          <>
+            <label><span>Agriculture Type</span>
+              <select name="agricultureCategory" value={fields.agricultureCategory} onChange={handleChange}>
+                {AGRICULTURE_MARKETPLACE_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+              </select>
+            </label>
+            <label><span>Variety (optional)</span><input name="variety" value={fields.variety} onChange={handleChange} placeholder="e.g. Yellow cassava" /></label>
+            <label><span>Harvest Date (optional)</span><input type="date" name="harvestDate" value={fields.harvestDate} onChange={handleChange} /></label>
+            <label><span>Available From (optional)</span><input type="date" name="availableFrom" value={fields.availableFrom} onChange={handleChange} /></label>
+            <label><span>Available Until (optional)</span><input type="date" name="availableUntil" value={fields.availableUntil} onChange={handleChange} /></label>
+          </>
+        )}
 
         <div className="crisisform-actions">
           <button type="button" onClick={() => submit(false)} disabled={isSubmitting}>
