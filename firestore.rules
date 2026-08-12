@@ -3753,8 +3753,16 @@ service cloud.firestore {
     // shape as mentors) and admin-managed agricultural opportunities
     // (contract farming, grants, training — same shape as
     // startupOpportunities).
+    // Widened for V8.0 Phase 5 (Buyer & Supplier Directory): a light,
+    // OPTIONAL ministry-verification flag on top of the existing self-
+    // declared shape — never owner-settable, so a buyer/supplier cannot
+    // self-verify. Everything else about this collection (self-service
+    // create/update, admin oversight) is unchanged from V6.0 Phase 9.
     match /agricultureProfiles/{profileId} {
-      allow read: if resource.data.status == 'active' || isAdmin() || (isSignedIn() && request.auth.uid == profileId);
+      allow read: if resource.data.status == 'active'
+        || isAdmin()
+        || isMinistryStaffOf('agriculture')
+        || (isSignedIn() && request.auth.uid == profileId);
 
       allow create: if isSignedIn() && request.auth.uid == profileId
         && isNonEmptyString(request.resource.data.name)
@@ -3762,40 +3770,73 @@ service cloud.firestore {
         && isNonEmptyString(request.resource.data.contactMethod)
         && request.resource.data.status == 'active'
         && request.resource.data.updatedAt is timestamp
+        && !('verified' in request.resource.data)
         && request.resource.data.keys().hasOnly([
              'name', 'role', 'description', 'produceOrServices', 'province', 'contactMethod', 'status', 'updatedAt'
            ]);
 
-      allow update: if (isAdmin() || (isSignedIn() && request.auth.uid == profileId))
+      allow update: if (
+        (isAdmin() || isMinistryStaffOf('agriculture'))
         && request.resource.data.role in ['farmer', 'cooperative', 'buyer', 'supplier']
         && request.resource.data.status in ['active', 'inactive']
+        && (!('verified' in request.resource.data) || request.resource.data.verified is bool)
         && request.resource.data.keys().hasOnly([
-             'name', 'role', 'description', 'produceOrServices', 'province', 'contactMethod', 'status', 'updatedAt'
-           ]);
+             'name', 'role', 'description', 'produceOrServices', 'province', 'contactMethod', 'status', 'updatedAt',
+             'verified', 'verifiedBy', 'verifiedAt'
+           ])
+      ) || (
+        isSignedIn() && request.auth.uid == profileId
+        && request.resource.data.role in ['farmer', 'cooperative', 'buyer', 'supplier']
+        && request.resource.data.status in ['active', 'inactive']
+        && request.resource.data.get('verified', false) == resource.data.get('verified', false)
+        && request.resource.data.get('verifiedBy', '') == resource.data.get('verifiedBy', '')
+        && request.resource.data.get('verifiedAt', null) == resource.data.get('verifiedAt', null)
+        && request.resource.data.keys().hasOnly([
+             'name', 'role', 'description', 'produceOrServices', 'province', 'contactMethod', 'status', 'updatedAt',
+             'verified', 'verifiedBy', 'verifiedAt'
+           ])
+      );
 
       allow delete: if isAdmin() || (isSignedIn() && request.auth.uid == profileId);
     }
 
-    match /agriculturalOpportunities/{opportunityId} {
-      allow read: if resource.data.status == 'active' || isAdmin();
+    // Widened for V8.0 Phase 7 (Agriculture Grants & Programs) — reuses
+    // this V6.0 Phase 9 collection rather than a new one: extends
+    // opportunityType with the additional program kinds the spec asks for,
+    // adds optional eligibility/deadline/amount fields, and widens write
+    // access to the Agriculture ministry (previously plain-admin-only —
+    // this ministry didn't exist yet when Phase 9 was built). "Save" reuses
+    // the existing generic savedItems collection (type:
+    // 'agriculturalOpportunity') — see AgricultureHub.jsx.
+    function isValidOpportunityType() {
+      return request.resource.data.opportunityType in [
+        'contract_farming', 'grant', 'training', 'equipment_financing',
+        'cooperative_support', 'youth_agriculture', 'women_in_agriculture', 'financing'
+      ];
+    }
 
-      allow create: if isAdmin()
+    match /agriculturalOpportunities/{opportunityId} {
+      allow read: if resource.data.status == 'active' || isAdmin() || isMinistryStaffOf('agriculture');
+
+      allow create: if (isAdmin() || isMinistryAdminOf('agriculture'))
         && isNonEmptyString(request.resource.data.name)
-        && request.resource.data.opportunityType in ['contract_farming', 'grant', 'training', 'equipment_financing']
+        && isValidOpportunityType()
         && request.resource.data.status == 'active'
         && request.resource.data.createdAt is timestamp
         && request.resource.data.updatedAt is timestamp
         && request.resource.data.keys().hasOnly([
              'opportunityType', 'name', 'description', 'organization', 'province',
+             'eligibility', 'deadline', 'amount',
              'applicationUrl', 'status', 'createdBy', 'createdAt', 'updatedAt'
            ]);
 
-      allow update: if isAdmin()
+      allow update: if (isAdmin() || isMinistryAdminOf('agriculture'))
         && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.opportunityType in ['contract_farming', 'grant', 'training', 'equipment_financing']
+        && isValidOpportunityType()
         && request.resource.data.status in ['active', 'inactive']
         && request.resource.data.keys().hasOnly([
              'opportunityType', 'name', 'description', 'organization', 'province',
+             'eligibility', 'deadline', 'amount',
              'applicationUrl', 'status', 'createdBy', 'createdAt', 'updatedAt'
            ]);
 
