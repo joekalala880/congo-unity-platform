@@ -97,6 +97,35 @@ function GovernmentServices() {
           </Link>
         </div>
 
+        <div className="govsvc-card">
+          <h3>Environmental Permit Application</h3>
+          <p>Not verified official DRC permit requirements or fees — a Congo Unity Platform request workflow only.</p>
+          <Link to="/government/services/environmental-permit">
+            <button>Start Application</button>
+          </Link>
+        </div>
+
+        <div className="govsvc-card">
+          <h3>Forestry Permit Application</h3>
+          <Link to="/government/services/forestry-permit">
+            <button>Start Application</button>
+          </Link>
+        </div>
+
+        <div className="govsvc-card">
+          <h3>Water-Use Permit Application</h3>
+          <Link to="/government/services/water-use-permit">
+            <button>Start Application</button>
+          </Link>
+        </div>
+
+        <div className="govsvc-card">
+          <h3>Waste-Management Permit Application</h3>
+          <Link to="/government/services/waste-management-permit">
+            <button>Start Application</button>
+          </Link>
+        </div>
+
         <div className="govsvc-card govsvc-card-disabled">
           <h3>More services coming soon</h3>
           <p>Additional request workflows will be added here in future updates.</p>
@@ -110,6 +139,8 @@ function GovernmentServices() {
         <Link to="/legal-aid">Legal Aid Directory</Link>
         <Link to="/court-directory">Court Directory</Link>
         <Link to="/public-safety">Public Safety Directory</Link>
+        <Link to="/environment">Environment Portal</Link>
+        <Link to="/environment/water-resources">Water Resources</Link>
       </div>
     </section>
   );
