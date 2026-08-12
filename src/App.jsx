@@ -23,6 +23,8 @@ import WaterResources from "./pages/WaterResources";
 import AdminEnvironmentResources from "./pages/AdminEnvironmentResources";
 import AdminWaterResources from "./pages/AdminWaterResources";
 import EnvironmentMinistryDashboard from "./pages/EnvironmentMinistryDashboard";
+import AgricultureProvincePage from "./pages/AgricultureProvincePage";
+import AgricultureSearch from "./pages/AgricultureSearch";
 import VerifyPoliceClearance from "./pages/VerifyPoliceClearance";
 import JusticeMinistryDashboard from "./pages/JusticeMinistryDashboard";
 import LegalAidDirectory from "./pages/LegalAidDirectory";
@@ -647,6 +649,8 @@ function App() {
         <Route path="/admin/environment/resources" element={<ProtectedRoute><AdminEnvironmentResources /></ProtectedRoute>} />
         <Route path="/admin/environment/water-resources" element={<ProtectedRoute><AdminWaterResources /></ProtectedRoute>} />
         <Route path="/admin/environment/dashboard" element={<ProtectedMinistryStaff><EnvironmentMinistryDashboard /></ProtectedMinistryStaff>} />
+        <Route path="/agriculture/province/:provinceName" element={<AgricultureProvincePage />} />
+        <Route path="/agriculture/search" element={<AgricultureSearch />} />
         <Route
           path="/admin/justice/dashboard"
           element={

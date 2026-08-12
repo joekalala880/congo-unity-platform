@@ -122,6 +122,7 @@ function Navbar() {
           <Link to="/agriculture/cooperatives" onClick={closeMenu}>Cooperatives</Link>
           {user && <Link to="/agriculture/cooperatives/mine" onClick={closeMenu}>My Cooperatives</Link>}
           <Link to="/agriculture/marketplace" onClick={closeMenu}>Agriculture Marketplace</Link>
+          <Link to="/agriculture/search" onClick={closeMenu}>Agriculture Search</Link>
           <Link to="/agriculture/alerts" onClick={closeMenu}>Agriculture Alerts</Link>
           {user && <Link to="/agriculture/report-crop-disease" onClick={closeMenu}>Report a Crop Disease</Link>}
           <Link to="/events" onClick={closeMenu}>Events & Meetups</Link>

@@ -14,6 +14,7 @@ import {
   agricultureRoleLabel,
   agriculturalOpportunityTypeLabel,
 } from "../services/agricultureTypes";
+import { DRC_PROVINCES } from "../services/drcProvinces";
 import "./CrisisForms.css";
 import "./StartupHubPlatform.css";
 
@@ -182,6 +183,13 @@ function AgricultureHub() {
           </div>
         </form>
       )}
+
+      <h2>Browse by Province</h2>
+      <div className="startup-filters">
+        {DRC_PROVINCES.map((p) => (
+          <Link key={p} to={`/agriculture/province/${encodeURIComponent(p)}`}><button type="button">{p}</button></Link>
+        ))}
+      </div>
 
       <h2>Directory</h2>
       <p>Buyers and suppliers listed here are individuals/informal traders. Registered businesses (wholesalers, exporters, equipment companies, transport, processors, storage providers) are in the <Link to="/businesses">Business Directory</Link>.</p>
