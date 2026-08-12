@@ -165,6 +165,9 @@ function MinistryDashboard() {
         {ministryCode === "justice" && (
           <Link to="/admin/justice/dashboard"><button type="button">Justice Ministry Dashboard</button></Link>
         )}
+        {ministryCode === "agriculture" && (
+          <Link to="/admin/agriculture/dashboard"><button type="button">Agriculture Ministry Dashboard</button></Link>
+        )}
       </div>
 
       {error && <p className="register-form__error" role="alert">{error}</p>}
