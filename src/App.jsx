@@ -187,6 +187,7 @@ import ProcurementOpportunityDetails from "./pages/ProcurementOpportunityDetails
 import MyProcurementInterests from "./pages/MyProcurementInterests";
 import MinistryProcurement from "./pages/MinistryProcurement";
 import Marketplace from "./pages/Marketplace";
+import AgricultureMarketplace from "./pages/AgricultureMarketplace";
 import MarketplaceListingDetails from "./pages/MarketplaceListingDetails";
 import CreateMarketplaceListing from "./pages/CreateMarketplaceListing";
 import EditMarketplaceListing from "./pages/EditMarketplaceListing";
@@ -934,6 +935,7 @@ function App() {
         />
 
         <Route path="/marketplace" element={<Marketplace />} />
+        <Route path="/agriculture/marketplace" element={<AgricultureMarketplace />} />
         <Route path="/marketplace/create" element={<ProtectedRoute><CreateMarketplaceListing /></ProtectedRoute>} />
         <Route path="/marketplace/:id" element={<MarketplaceListingDetails />} />
         <Route path="/marketplace/:listingId/edit" element={<ProtectedRoute><EditMarketplaceListing /></ProtectedRoute>} />
