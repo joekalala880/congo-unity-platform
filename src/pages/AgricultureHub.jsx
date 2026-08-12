@@ -159,6 +159,8 @@ function AgricultureHub() {
         <Link to="/businesses"><button type="button">Registered Trade Businesses</button></Link>
         <Link to="/jobs?category=Agriculture"><button type="button">Agriculture Jobs &amp; Internships</button></Link>
         <Link to="/events?category=Agriculture%20Event"><button type="button">Agriculture Events</button></Link>
+        <Link to="/agriculture/alerts"><button type="button">Agriculture Alerts</button></Link>
+        {user && <Link to="/agriculture/report-crop-disease"><button type="button">Report a Crop Disease</button></Link>}
       </div>
 
       {error && <p className="register-form__error" role="alert">{error}</p>}
