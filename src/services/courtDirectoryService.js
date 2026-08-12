@@ -1,4 +1,4 @@
-import { addDoc, collection, doc, deleteDoc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, doc, deleteDoc, getDoc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { db } from "../firebase";
 
 const COLLECTION = "courtDirectory";
@@ -71,4 +71,20 @@ export async function listAllCourts() {
   return snapshot.docs
     .map((d) => ({ id: d.id, ...d.data() }))
     .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+}
+
+export async function getCourt(courtId) {
+  const snap = await getDoc(doc(db, COLLECTION, courtId));
+  return snap.exists() ? { id: snap.id, ...snap.data() } : null;
+}
+
+// For an assigned court staff member — updates ONLY the public hearing-
+// calendar fields (firestore.rules enforces this is all their courtStaff
+// membership can touch; nothing else on the court doc is writable to them).
+export async function updateCourtHearingCalendar(courtId, { hearingCalendarInfo, hearingCalendarUrl }) {
+  await updateDoc(doc(db, COLLECTION, courtId), {
+    hearingCalendarInfo: hearingCalendarInfo || "",
+    hearingCalendarUrl: hearingCalendarUrl || "",
+    updatedAt: serverTimestamp(),
+  });
 }
