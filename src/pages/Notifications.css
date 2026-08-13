@@ -1,5 +1,18 @@
 .notif-actions {
   margin: 1rem 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.notif-actions select {
+  background: transparent;
+  border: 1px solid #d9a441;
+  color: #d9a441;
+  border-radius: 8px;
+  padding: 0.5rem 1rem;
 }
 
 .notif-actions button {

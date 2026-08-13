@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import useNotifications from "../hooks/useNotifications";
 import "./Notifications.css";
@@ -9,8 +10,17 @@ function formatDateTime(value) {
   return date.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
+// Notification `type` is free text written by many different services
+// (see the individual services for the full list), not a closed enum —
+// so the category filter's options are derived from whatever types are
+// actually present in this user's notifications, not a hardcoded list
+// that would drift out of sync.
 function Notifications() {
   const { notifications, unreadCount, loading, markAsRead, markAllAsRead } = useNotifications();
+  const [typeFilter, setTypeFilter] = useState("all");
+
+  const availableTypes = [...new Set(notifications.map((n) => n.type).filter(Boolean))].sort();
+  const filtered = typeFilter === "all" ? notifications : notifications.filter((n) => n.type === typeFilter);
 
   return (
     <section className="register-section">
@@ -19,11 +29,19 @@ function Notifications() {
         <p>See your latest Congo Unity activity.</p>
       </div>
 
-      {!loading && unreadCount > 0 && (
-        <div className="notif-actions">
+      <div className="notif-actions">
+        {!loading && availableTypes.length > 1 && (
+          <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)} aria-label="Filter by category">
+            <option value="all">All categories</option>
+            {availableTypes.map((type) => (
+              <option key={type} value={type}>{type}</option>
+            ))}
+          </select>
+        )}
+        {!loading && unreadCount > 0 && (
           <button type="button" onClick={markAllAsRead}>Mark All as Read ({unreadCount})</button>
-        </div>
-      )}
+        )}
+      </div>
 
       <div className="cards">
         {loading ? (
@@ -36,8 +54,12 @@ function Notifications() {
               verification status changes, it will show here.
             </p>
           </div>
+        ) : filtered.length === 0 ? (
+          <div className="card">
+            <h3>No notifications in this category</h3>
+          </div>
         ) : (
-          notifications.map((notification) => (
+          filtered.map((notification) => (
             <div className={`card ${!notification.read ? "notification-unread" : ""}`} key={notification.id}>
               <h3>{notification.type}</h3>
 
