@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import MinistryDashboardShell from "../components/ministry/MinistryDashboardShell";
 import useMinistryRole from "../hooks/useMinistryRole";
 import useUserRole from "../hooks/useUserRole";
 import { listAllTransportOperators } from "../services/transportOperatorsService";
@@ -68,34 +69,16 @@ function TransportMinistryDashboard() {
     return Object.entries(counts).sort((a, b) => b[1] - a[1]);
   }, [inspections]);
 
-  if (ministryLoading) {
-    return <section className="register-section"><p>Checking permissions…</p></section>;
-  }
-
-  if (ministryCode !== "transport" && !isAdmin) {
-    return (
-      <section className="register-section">
-        <div className="card">
-          <h3>Not authorized</h3>
-          <p>This page is for Transport ministry staff.</p>
-        </div>
-      </section>
-    );
-  }
-
   return (
-    <section className="register-section admcrisis-page">
-      <div className="register-header">
-        <h1>Transport Ministry Dashboard</h1>
-        <p>Vehicle services, transport operators, permits, and public transportation across the DRC.</p>
-      </div>
-
-      {error && <p className="register-form__error" role="alert">{error}</p>}
-
-      {loading ? (
-        <p>Loading…</p>
-      ) : (
-        <>
+    <MinistryDashboardShell
+      checkingPermissions={ministryLoading}
+      authorized={ministryCode === "transport" || isAdmin}
+      ministryLabel="Transport ministry"
+      title="Transport Ministry Dashboard"
+      subtitle="Vehicle services, transport operators, permits, and public transportation across the DRC."
+      loading={loading}
+      error={error}
+    >
           <div className="admcrisis-stats">
             <div className="admcrisis-stat"><span>{operators.length}</span>Transport Operators</div>
             <div className="admcrisis-stat"><span>{pendingOperators.length}</span>Pending Operator Verification</div>
@@ -153,9 +136,7 @@ function TransportMinistryDashboard() {
               ))}
             </div>
           </div>
-        </>
-      )}
-    </section>
+    </MinistryDashboardShell>
   );
 }
 

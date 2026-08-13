@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import MinistryDashboardShell from "../components/ministry/MinistryDashboardShell";
 import useMinistryRole from "../hooks/useMinistryRole";
 import useUserRole from "../hooks/useUserRole";
 import { listApplicationsByServiceTypes } from "../services/serviceApplicationsService";
@@ -59,34 +60,16 @@ function EnvironmentMinistryDashboard() {
     return counts;
   }, [applications]);
 
-  if (ministryLoading) {
-    return <section className="register-section"><p>Checking permissions…</p></section>;
-  }
-
-  if (ministryCode !== "environment" && !isAdmin) {
-    return (
-      <section className="register-section">
-        <div className="card">
-          <h3>Not authorized</h3>
-          <p>This page is for Environment ministry staff.</p>
-        </div>
-      </section>
-    );
-  }
-
   return (
-    <section className="register-section admcrisis-page">
-      <div className="register-header">
-        <h1>Environment Ministry Dashboard</h1>
-        <p>Environmental, forestry, water-use, and waste-management permit requests.</p>
-      </div>
-
-      {error && <p className="register-form__error" role="alert">{error}</p>}
-
-      {loading ? (
-        <p>Loading…</p>
-      ) : (
-        <>
+    <MinistryDashboardShell
+      checkingPermissions={ministryLoading}
+      authorized={ministryCode === "environment" || isAdmin}
+      ministryLabel="Environment ministry"
+      title="Environment Ministry Dashboard"
+      subtitle="Environmental, forestry, water-use, and waste-management permit requests."
+      loading={loading}
+      error={error}
+    >
           <div className="admcrisis-stats">
             <div className="admcrisis-stat"><span>{applications.length}</span>Total Requests</div>
             <div className="admcrisis-stat"><span>{pending.length}</span>Pending Review</div>
@@ -149,9 +132,7 @@ function EnvironmentMinistryDashboard() {
               <Link to="/admin/environment/water-resources"><button type="button">Water Resources</button></Link>
             </div>
           </div>
-        </>
-      )}
-    </section>
+    </MinistryDashboardShell>
   );
 }
 

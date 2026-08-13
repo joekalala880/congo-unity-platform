@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import MinistryDashboardShell from "../components/ministry/MinistryDashboardShell";
 import useMinistryRole from "../hooks/useMinistryRole";
 import useUserRole from "../hooks/useUserRole";
 import { listApplicationsByServiceTypes } from "../services/serviceApplicationsService";
@@ -70,34 +71,16 @@ function JusticeMinistryDashboard() {
     return counts;
   }, [applications]);
 
-  if (ministryLoading) {
-    return <section className="register-section"><p>Checking permissions…</p></section>;
-  }
-
-  if (ministryCode !== "justice" && !isAdmin) {
-    return (
-      <section className="register-section">
-        <div className="card">
-          <h3>Not authorized</h3>
-          <p>This page is for Justice ministry staff.</p>
-        </div>
-      </section>
-    );
-  }
-
   return (
-    <section className="register-section admcrisis-page">
-      <div className="register-header">
-        <h1>Justice Ministry Dashboard</h1>
-        <p>Birth certificates, police clearance, and civil status service requests.</p>
-      </div>
-
-      {error && <p className="register-form__error" role="alert">{error}</p>}
-
-      {loading ? (
-        <p>Loading…</p>
-      ) : (
-        <>
+    <MinistryDashboardShell
+      checkingPermissions={ministryLoading}
+      authorized={ministryCode === "justice" || isAdmin}
+      ministryLabel="Justice ministry"
+      title="Justice Ministry Dashboard"
+      subtitle="Birth certificates, police clearance, and civil status service requests."
+      loading={loading}
+      error={error}
+    >
           <div className="admcrisis-stats">
             <div className="admcrisis-stat"><span>{applications.length}</span>Total Requests</div>
             <div className="admcrisis-stat"><span>{pending.length}</span>Pending Review</div>
@@ -163,9 +146,7 @@ function JusticeMinistryDashboard() {
               <Link to="/admin/public-safety"><button type="button">Public Safety Directory</button></Link>
             </div>
           </div>
-        </>
-      )}
-    </section>
+    </MinistryDashboardShell>
   );
 }
 

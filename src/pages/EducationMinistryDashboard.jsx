@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import MinistryDashboardShell from "../components/ministry/MinistryDashboardShell";
 import useMinistryRole from "../hooks/useMinistryRole";
 import useUserRole from "../hooks/useUserRole";
 import { listAllSchools } from "../services/schoolsService";
@@ -60,67 +61,47 @@ function EducationMinistryDashboard() {
     return Object.entries(counts).sort((a, b) => b[1] - a[1]);
   }, [activeSchools]);
 
-  if (ministryLoading) {
-    return <section className="register-section"><p>Checking permissions…</p></section>;
-  }
-
-  if (ministryCode !== "education" && !isAdmin) {
-    return (
-      <section className="register-section">
-        <div className="card">
-          <h3>Not authorized</h3>
-          <p>This page is for Ministry of Education staff.</p>
-        </div>
-      </section>
-    );
-  }
-
   return (
-    <section className="register-section admcrisis-page">
-      <div className="register-header">
-        <h1>Ministry of Education Dashboard</h1>
-        <p>National overview of registered schools, courses, enrollment, and teaching staff.</p>
+    <MinistryDashboardShell
+      checkingPermissions={ministryLoading}
+      authorized={ministryCode === "education" || isAdmin}
+      ministryLabel="Ministry of Education"
+      title="Ministry of Education Dashboard"
+      subtitle="National overview of registered schools, courses, enrollment, and teaching staff."
+      loading={loading}
+      error={error}
+    >
+      <div className="admcrisis-stats">
+        <div className="admcrisis-stat"><span>{activeSchools.length}</span>Active Schools</div>
+        <div className="admcrisis-stat"><span>{activeCourses.length}</span>Active Courses</div>
+        <div className="admcrisis-stat"><span>{activeRegistrations.length}</span>Course Registrations</div>
+        <div className="admcrisis-stat"><span>{activeTeachers.size}</span>Active Teachers</div>
       </div>
 
-      {error && <p className="register-form__error" role="alert">{error}</p>}
-
-      {loading ? (
-        <p>Loading…</p>
-      ) : (
-        <>
-          <div className="admcrisis-stats">
-            <div className="admcrisis-stat"><span>{activeSchools.length}</span>Active Schools</div>
-            <div className="admcrisis-stat"><span>{activeCourses.length}</span>Active Courses</div>
-            <div className="admcrisis-stat"><span>{activeRegistrations.length}</span>Course Registrations</div>
-            <div className="admcrisis-stat"><span>{activeTeachers.size}</span>Active Teachers</div>
-          </div>
-
-          <div className="admcrisis-section">
-            <h2>Schools by Province</h2>
-            {schoolsByProvince.length === 0 ? (
-              <p className="admcrisis-empty">No active schools yet.</p>
-            ) : (
-              <div className="admcrisis-list">
-                {schoolsByProvince.map(([province, count]) => (
-                  <div className="admcrisis-row-inline" key={province}>
-                    <span>{province}</span>
-                    <span>{count}</span>
-                  </div>
-                ))}
+      <div className="admcrisis-section">
+        <h2>Schools by Province</h2>
+        {schoolsByProvince.length === 0 ? (
+          <p className="admcrisis-empty">No active schools yet.</p>
+        ) : (
+          <div className="admcrisis-list">
+            {schoolsByProvince.map(([province, count]) => (
+              <div className="admcrisis-row-inline" key={province}>
+                <span>{province}</span>
+                <span>{count}</span>
               </div>
-            )}
+            ))}
           </div>
+        )}
+      </div>
 
-          <div className="admcrisis-section">
-            <h2>Quick Actions</h2>
-            <div className="admcrisis-row-actions">
-              <Link to="/admin/education/schools"><button type="button">Manage Schools</button></Link>
-              <Link to="/admin/education/courses"><button type="button">Manage Courses &amp; Teachers</button></Link>
-            </div>
-          </div>
-        </>
-      )}
-    </section>
+      <div className="admcrisis-section">
+        <h2>Quick Actions</h2>
+        <div className="admcrisis-row-actions">
+          <Link to="/admin/education/schools"><button type="button">Manage Schools</button></Link>
+          <Link to="/admin/education/courses"><button type="button">Manage Courses &amp; Teachers</button></Link>
+        </div>
+      </div>
+    </MinistryDashboardShell>
   );
 }
 

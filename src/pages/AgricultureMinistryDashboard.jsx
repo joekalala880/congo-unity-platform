@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import MinistryDashboardShell from "../components/ministry/MinistryDashboardShell";
 import useMinistryRole from "../hooks/useMinistryRole";
 import useUserRole from "../hooks/useUserRole";
 import { listAllFarmers } from "../services/farmersService";
@@ -104,34 +105,16 @@ function AgricultureMinistryDashboard() {
       .slice(0, 10);
   }, [farmers, cooperatives, cropReports]);
 
-  if (ministryLoading) {
-    return <section className="register-section"><p>Checking permissions…</p></section>;
-  }
-
-  if (ministryCode !== "agriculture" && !isAdmin) {
-    return (
-      <section className="register-section">
-        <div className="card">
-          <h3>Not authorized</h3>
-          <p>This page is for Agriculture ministry staff.</p>
-        </div>
-      </section>
-    );
-  }
-
   return (
-    <section className="register-section admcrisis-page">
-      <div className="register-header">
-        <h1>Agriculture Ministry Dashboard</h1>
-        <p>Farmers, cooperatives, marketplace, grants, and crop disease reports across the DRC.</p>
-      </div>
-
-      {error && <p className="register-form__error" role="alert">{error}</p>}
-
-      {loading ? (
-        <p>Loading…</p>
-      ) : (
-        <>
+    <MinistryDashboardShell
+      checkingPermissions={ministryLoading}
+      authorized={ministryCode === "agriculture" || isAdmin}
+      ministryLabel="Agriculture ministry"
+      title="Agriculture Ministry Dashboard"
+      subtitle="Farmers, cooperatives, marketplace, grants, and crop disease reports across the DRC."
+      loading={loading}
+      error={error}
+    >
           <div className="admcrisis-stats">
             <div className="admcrisis-stat"><span>{farmers.length}</span>Total Farmers</div>
             <div className="admcrisis-stat"><span>{verifiedFarmers.length}</span>Verified Farmers</div>
@@ -234,9 +217,7 @@ function AgricultureMinistryDashboard() {
               </div>
             )}
           </div>
-        </>
-      )}
-    </section>
+    </MinistryDashboardShell>
   );
 }
 

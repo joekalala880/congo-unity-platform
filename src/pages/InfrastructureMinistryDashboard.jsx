@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import MinistryDashboardShell from "../components/ministry/MinistryDashboardShell";
 import useMinistryRole from "../hooks/useMinistryRole";
 import useUserRole from "../hooks/useUserRole";
 import { listAllInfrastructureRecords } from "../services/infrastructureRecordsService";
@@ -84,34 +85,16 @@ function InfrastructureMinistryDashboard() {
       .slice(0, 10);
   }, [records, projects, reports]);
 
-  if (ministryLoading) {
-    return <section className="register-section"><p>Checking permissions…</p></section>;
-  }
-
-  if (ministryCode !== "infrastructure" && !isAdmin) {
-    return (
-      <section className="register-section">
-        <div className="card">
-          <h3>Not authorized</h3>
-          <p>This page is for Infrastructure ministry staff.</p>
-        </div>
-      </section>
-    );
-  }
-
   return (
-    <section className="register-section admcrisis-page">
-      <div className="register-header">
-        <h1>Infrastructure Ministry Dashboard</h1>
-        <p>Infrastructure registry, projects, citizen reports, and public alerts across the DRC.</p>
-      </div>
-
-      {error && <p className="register-form__error" role="alert">{error}</p>}
-
-      {loading ? (
-        <p>Loading…</p>
-      ) : (
-        <>
+    <MinistryDashboardShell
+      checkingPermissions={ministryLoading}
+      authorized={ministryCode === "infrastructure" || isAdmin}
+      ministryLabel="Infrastructure ministry"
+      title="Infrastructure Ministry Dashboard"
+      subtitle="Infrastructure registry, projects, citizen reports, and public alerts across the DRC."
+      loading={loading}
+      error={error}
+    >
           <div className="admcrisis-stats">
             <div className="admcrisis-stat"><span>{records.length}</span>Infrastructure Records</div>
             <div className="admcrisis-stat"><span>{pendingRecords.length}</span>Pending Verification</div>
@@ -180,9 +163,7 @@ function InfrastructureMinistryDashboard() {
               </div>
             )}
           </div>
-        </>
-      )}
-    </section>
+    </MinistryDashboardShell>
   );
 }
 
