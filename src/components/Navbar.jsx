@@ -150,7 +150,7 @@ function Navbar() {
           <Link to="/government/services" onClick={closeMenu}>Request a Service</Link>
           {user && <Link to="/government/applications" onClick={closeMenu}>My Applications</Link>}
           {user && <Link to="/government/wallet" onClick={closeMenu}>Document Wallet</Link>}
-          <Link to="/government-dashboard" onClick={closeMenu}>National Statistics</Link>
+          {isAdmin && <Link to="/government-dashboard" onClick={closeMenu}>National Analytics</Link>}
           <Link to="/announcements" onClick={closeMenu}>Government Announcements</Link>
           <Link to="/legal-aid" onClick={closeMenu}>Legal Aid Directory</Link>
           {user && <Link to="/legal-aid/my-listings" onClick={closeMenu}>My Legal Aid Listings</Link>}
