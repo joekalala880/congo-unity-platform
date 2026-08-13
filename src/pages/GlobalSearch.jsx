@@ -3,8 +3,20 @@ import { collection, getDocs } from "firebase/firestore";
 import { db } from "../firebase";
 import { Link } from "react-router-dom";
 
+// V10.0 Phase 0 audit fix: this page previously fetched six ENTIRE
+// collections (including congoleseProfiles, with emails rendered directly
+// in results) unconditionally on mount, before any search term was typed
+// — on a route with no auth gate. Firestore rules still correctly
+// filtered what came back per-document, but the page was downloading the
+// full public directory to every visitor's browser as a side effect of
+// merely loading, not of searching. Fixed by only querying once the
+// visitor has actually typed something, debounced.
+const MIN_QUERY_LENGTH = 2;
+const DEBOUNCE_MS = 350;
+
 function GlobalSearch() {
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [results, setResults] = useState({
     people: [],
     jobs: [],
@@ -13,35 +25,62 @@ function GlobalSearch() {
     news: [],
     businesses: [],
   });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    const fetchAllData = async () => {
-      const peopleSnap = await getDocs(collection(db, "congoleseProfiles"));
-      const jobsSnap = await getDocs(collection(db, "jobs"));
-      const scholarshipsSnap = await getDocs(collection(db, "scholarships"));
-      const eventsSnap = await getDocs(collection(db, "events"));
-      const newsSnap = await getDocs(collection(db, "news"));
-      const businessesSnap = await getDocs(collection(db, "businesses"));
+    const timer = setTimeout(() => setDebouncedSearch(search.trim()), DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [search]);
 
-      setResults({
-        people: peopleSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() })),
-        jobs: jobsSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() })),
-        scholarships: scholarshipsSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() })),
-        events: eventsSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() })),
-        news: newsSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() })),
-        businesses: businessesSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() })),
-      });
-    };
+  useEffect(() => {
+    // Below the minimum length, showResults is already false (see below),
+    // so stale `results` simply stop rendering — no need to clear them
+    // here, which would mean calling setState synchronously in the effect
+    // body on every keystroke below the threshold.
+    if (debouncedSearch.length < MIN_QUERY_LENGTH) return;
 
-    fetchAllData();
-  }, []);
+    let cancelled = false;
+    (async () => {
+      setLoading(true);
+      setError("");
+      try {
+        const [peopleSnap, jobsSnap, scholarshipsSnap, eventsSnap, newsSnap, businessesSnap] = await Promise.all([
+          getDocs(collection(db, "congoleseProfiles")),
+          getDocs(collection(db, "jobs")),
+          getDocs(collection(db, "scholarships")),
+          getDocs(collection(db, "events")),
+          getDocs(collection(db, "news")),
+          getDocs(collection(db, "businesses")),
+        ]);
+        if (cancelled) return;
+        setResults({
+          people: peopleSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() })),
+          jobs: jobsSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() })),
+          scholarships: scholarshipsSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() })),
+          events: eventsSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() })),
+          news: newsSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() })),
+          businesses: businessesSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() })),
+        });
+      } catch (err) {
+        if (!cancelled) {
+          console.error("Failed to search:", err);
+          setError("We couldn't complete this search right now. Please try again.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => { cancelled = true; };
+  }, [debouncedSearch]);
 
   const match = (item) => {
     const text = JSON.stringify(item).toLowerCase();
     return text.includes(search.toLowerCase());
   };
 
-  const showResults = search.trim().length > 0;
+  const showResults = debouncedSearch.length >= MIN_QUERY_LENGTH;
 
   return (
     <section className="register-section">
@@ -56,10 +95,17 @@ function GlobalSearch() {
           placeholder="Search Congo Unity..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
+          aria-label="Search Congo Unity"
         />
       </div>
 
-      {showResults && (
+      {error && <p className="register-form__error" role="alert">{error}</p>}
+      {loading && <p>Searching…</p>}
+      {!loading && search.trim().length > 0 && search.trim().length < MIN_QUERY_LENGTH && (
+        <p>Keep typing — at least {MIN_QUERY_LENGTH} characters to search.</p>
+      )}
+
+      {showResults && !loading && (
         <div className="cards">
           <div className="card">
             <h3>👤 People</h3>

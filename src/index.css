@@ -75,6 +75,14 @@ h2 {
 
 h1 {
   font-size: 56px;
+  /* Unitless so it scales with font-size at every breakpoint. Without
+     this, h1 inherited :root's `line-height: 145%` — a percentage that
+     resolves to a FIXED PIXEL VALUE at :root's own font-size (18px/16px),
+     not a ratio of h1's much larger font-size — so a wrapped heading's
+     lines overlapped. Most visible on mobile, where narrow viewports
+     wrap headings to 2+ lines more often, but the underlying value was
+     equally wrong at every breakpoint. */
+  line-height: 1.1;
   letter-spacing: -1.68px;
   margin: 32px 0;
   @media (max-width: 1024px) {
