@@ -128,6 +128,25 @@ export async function removeMinistryStaff(actorUser, profile) {
   });
 }
 
+// V9.0 Phase 23 — Provincial jurisdiction. ministry_admin-only per
+// firestore.rules (a SEPARATE, narrower update branch than
+// assignMinistryStaff's — only 'provinceScope' may change, and the actor
+// can never touch their own profile this way, closing the self-escalation
+// path a provincially-scoped ministry_admin could otherwise use to make
+// themselves national). `province` is either a DRC_PROVINCES value or
+// null to restore national scope.
+export async function setStaffProvinceScope(actorUser, profile, ministryCode, province) {
+  await updateDoc(doc(db, "congoleseProfiles", profile.id), { provinceScope: province });
+  await logMinistryAuditEvent({
+    type: province ? "provincial_scope_assigned" : "provincial_scope_removed",
+    ministryCode,
+    actor: actorUser,
+    message: province
+      ? `${profile.firstName || profile.email} scoped to ${province}.`
+      : `${profile.firstName || profile.email} restored to national scope.`,
+  });
+}
+
 // Super-Admin-only per firestore.rules' ministryAuditLogs read (isAdmin()
 // can read any ministry's log; a ministry_admin can only read their own via
 // isMinistryStaffOf(), which is why this function — used only from the

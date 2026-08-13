@@ -25,6 +25,8 @@ const AUDIT_TYPE_LABELS = {
   ministry_created: "Ministry created",
   staff_assigned: "Staff assigned",
   staff_removed: "Staff removed",
+  provincial_scope_assigned: "Provincial scope assigned",
+  provincial_scope_removed: "Provincial scope removed",
 };
 
 const EMPTY_FORM = { code: "", name: "", description: "", serviceTypes: [] };

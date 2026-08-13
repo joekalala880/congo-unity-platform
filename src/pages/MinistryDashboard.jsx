@@ -10,8 +10,10 @@ import {
   listMinistryStaff,
   listPendingRequestsForMinistry,
   removeMinistryStaff,
+  setStaffProvinceScope,
 } from "../services/ministriesService";
 import { MINISTRY_ROLE_LABELS } from "../services/ministryTypes";
+import { DRC_PROVINCES } from "../services/drcProvinces";
 import { SERVICE_TYPES, STATUS_LABELS, statusBadgeSuffix } from "../services/serviceApplicationTypes";
 import "./AdminServiceApplications.css";
 import "./AdminServiceApplicationDetail.css";
@@ -46,6 +48,7 @@ function MinistryDashboard() {
   const [searching, setSearching] = useState(false);
   const [matches, setMatches] = useState([]);
   const [assigning, setAssigning] = useState(false);
+  const [scopingId, setScopingId] = useState(null);
 
   const load = async (code) => {
     setLoading(true);
@@ -130,6 +133,31 @@ function MinistryDashboard() {
     } catch (err) {
       console.error("Failed to remove ministry staff:", err);
       setError("Couldn't remove this person. Please try again.");
+    }
+  };
+
+  // V9.0 Phase 23 — province is either a DRC_PROVINCES value ("scope this
+  // staffer to one province") or "" ("restore national scope"). Firestore
+  // rules independently enforce that a ministry_admin can never touch
+  // their OWN provinceScope this way; this client-side guard just gives
+  // an immediate, clear reason instead of a raw permission-denied error.
+  const setScope = async (profile, province) => {
+    const staffUser = auth.currentUser;
+    if (!staffUser || !ministryCode) return;
+    if (profile.id === staffUser.uid) {
+      setError("You cannot change your own provincial scope. Ask another Ministry Administrator or Super Admin.");
+      return;
+    }
+    setScopingId(profile.id);
+    setError("");
+    try {
+      await setStaffProvinceScope(staffUser, profile, ministryCode, province || null);
+      await load(ministryCode);
+    } catch (err) {
+      console.error("Failed to update provincial scope:", err);
+      setError("Couldn't update this person's provincial scope. Please try again.");
+    } finally {
+      setScopingId(null);
     }
   };
 
@@ -261,10 +289,26 @@ function MinistryDashboard() {
                 <div className="admapp-row-title">
                   <strong>{p.firstName} {p.lastName}</strong>
                   <span className="admapp-badge admapp-badge-submitted">{MINISTRY_ROLE_LABELS[p.ministryRole] || p.ministryRole}</span>
+                  <span className="admapp-badge admapp-badge-review">{p.provinceScope || "National"}</span>
                 </div>
                 <p className="admapp-row-meta">{p.email}</p>
                 {isMinistryAdmin && (
                   <div className="admapt-row-actions">
+                    {p.id === auth.currentUser?.uid ? (
+                      <p className="admdet-note-line">Ask another Administrator or Super Admin to change your own scope.</p>
+                    ) : (
+                      <label className="admapt-field" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+                        <span>Provincial scope</span>
+                        <select
+                          value={p.provinceScope || ""}
+                          disabled={scopingId === p.id}
+                          onChange={(e) => setScope(p, e.target.value)}
+                        >
+                          <option value="">National (no restriction)</option>
+                          {DRC_PROVINCES.map((prov) => <option key={prov} value={prov}>{prov}</option>)}
+                        </select>
+                      </label>
+                    )}
                     <button type="button" className="admapt-btn-danger" onClick={() => remove(p)}>Remove</button>
                   </div>
                 )}
