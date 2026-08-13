@@ -165,6 +165,7 @@ function Navbar() {
           <Link to="/infrastructure" onClick={closeMenu}>Infrastructure Registry</Link>
           <Link to="/infrastructure/projects" onClick={closeMenu}>Infrastructure Projects</Link>
           {user && <Link to="/infrastructure/report" onClick={closeMenu}>Report an Infrastructure Issue</Link>}
+          <Link to="/infrastructure/utilities" onClick={closeMenu}>Electricity, Water &amp; Telecom Providers</Link>
           <Link to="/transport" onClick={closeMenu}>Public Transportation Portal</Link>
           {user && <Link to="/transport/operators/mine" onClick={closeMenu}>My Transport Operator</Link>}
         </NavGroup>

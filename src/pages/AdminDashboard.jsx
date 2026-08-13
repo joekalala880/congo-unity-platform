@@ -100,6 +100,7 @@ function AdminDashboard() {
         <Link to="/admin/infrastructure/registry">Infrastructure Registry Administration</Link>
         <Link to="/admin/infrastructure/projects">Infrastructure Project Administration</Link>
         <Link to="/admin/infrastructure/reports">Infrastructure Reports &amp; Alerts</Link>
+        <Link to="/admin/infrastructure/utilities">Utility Providers Administration</Link>
         <Link to="/admin/infrastructure/dashboard">Infrastructure Ministry Dashboard</Link>
         <Link to="/admin/transport">Transport Operator &amp; Route Administration</Link>
         <Link to="/admin/transport/dashboard">Transport Ministry Dashboard</Link>
