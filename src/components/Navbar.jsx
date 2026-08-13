@@ -49,7 +49,7 @@ function Navbar() {
   // orthogonal role axis (registryRole) — points to Universal Registry
   // Search, the one entry point every registry role can reach regardless
   // of which specific registry they staff.
-  const { isAnyRegistryStaff } = useRegistryRole();
+  const { isAnyRegistryStaff, isRegistryAdmin } = useRegistryRole();
   const { unreadCount } = useNotifications();
   const [menuOpen, setMenuOpen] = useState(false);
   const [openGroup, setOpenGroup] = useState(null);
@@ -175,6 +175,7 @@ function Navbar() {
             <Link to="/identity" onClick={closeMenu}>Identity Dashboard</Link>
             <Link to="/profile" onClick={closeMenu}>My Profile</Link>
             <Link to="/identity/documents" onClick={closeMenu}>Identity Documents</Link>
+            <Link to="/registry/mine" onClick={closeMenu}>My Registry Records</Link>
           </NavGroup>
         )}
 
@@ -189,6 +190,9 @@ function Navbar() {
         )}
         {!isAdmin && isAnyRegistryStaff && (
           <Link to="/registry/search" onClick={closeMenu}>Registry Search</Link>
+        )}
+        {!isAdmin && isRegistryAdmin && (
+          <Link to="/admin/registry" onClick={closeMenu}>Registry Admin Dashboard</Link>
         )}
 
         {user ? (
