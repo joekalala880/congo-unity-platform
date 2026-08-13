@@ -26,6 +26,18 @@ import EnvironmentMinistryDashboard from "./pages/EnvironmentMinistryDashboard";
 import AgricultureProvincePage from "./pages/AgricultureProvincePage";
 import AgricultureSearch from "./pages/AgricultureSearch";
 import VerifyPoliceClearance from "./pages/VerifyPoliceClearance";
+import TransportPermitApplication from "./pages/TransportPermitApplication";
+import InfrastructureRegistry from "./pages/InfrastructureRegistry";
+import AdminInfrastructureRegistry from "./pages/AdminInfrastructureRegistry";
+import InfrastructureProjects from "./pages/InfrastructureProjects";
+import AdminInfrastructureProjects from "./pages/AdminInfrastructureProjects";
+import ReportInfrastructureIssue from "./pages/ReportInfrastructureIssue";
+import AdminInfrastructureReports from "./pages/AdminInfrastructureReports";
+import TransportPortal from "./pages/TransportPortal";
+import MyTransportOperator from "./pages/MyTransportOperator";
+import AdminTransportPortal from "./pages/AdminTransportPortal";
+import InfrastructureMinistryDashboard from "./pages/InfrastructureMinistryDashboard";
+import TransportMinistryDashboard from "./pages/TransportMinistryDashboard";
 import JusticeMinistryDashboard from "./pages/JusticeMinistryDashboard";
 import LegalAidDirectory from "./pages/LegalAidDirectory";
 import MyLegalAidListings from "./pages/MyLegalAidListings";
@@ -649,6 +661,33 @@ function App() {
         <Route path="/admin/environment/resources" element={<ProtectedRoute><AdminEnvironmentResources /></ProtectedRoute>} />
         <Route path="/admin/environment/water-resources" element={<ProtectedRoute><AdminWaterResources /></ProtectedRoute>} />
         <Route path="/admin/environment/dashboard" element={<ProtectedMinistryStaff><EnvironmentMinistryDashboard /></ProtectedMinistryStaff>} />
+        <Route
+          path="/government/services/commercial-transport-permit"
+          element={<ProtectedRoute><TransportPermitApplication serviceType="commercial_transport_permit" /></ProtectedRoute>}
+        />
+        <Route
+          path="/government/services/transport-operator-license"
+          element={<ProtectedRoute><TransportPermitApplication serviceType="transport_operator_license" /></ProtectedRoute>}
+        />
+        <Route
+          path="/government/services/freight-permit"
+          element={<ProtectedRoute><TransportPermitApplication serviceType="freight_permit" /></ProtectedRoute>}
+        />
+        <Route
+          path="/government/services/public-transportation-permit"
+          element={<ProtectedRoute><TransportPermitApplication serviceType="public_transportation_permit" /></ProtectedRoute>}
+        />
+        <Route path="/infrastructure" element={<InfrastructureRegistry />} />
+        <Route path="/admin/infrastructure/registry" element={<ProtectedRoute><AdminInfrastructureRegistry /></ProtectedRoute>} />
+        <Route path="/infrastructure/projects" element={<InfrastructureProjects />} />
+        <Route path="/admin/infrastructure/projects" element={<ProtectedRoute><AdminInfrastructureProjects /></ProtectedRoute>} />
+        <Route path="/infrastructure/report" element={<ProtectedRoute><ReportInfrastructureIssue /></ProtectedRoute>} />
+        <Route path="/admin/infrastructure/reports" element={<ProtectedRoute><AdminInfrastructureReports /></ProtectedRoute>} />
+        <Route path="/transport" element={<TransportPortal />} />
+        <Route path="/transport/operators/mine" element={<ProtectedRoute><MyTransportOperator /></ProtectedRoute>} />
+        <Route path="/admin/transport" element={<ProtectedRoute><AdminTransportPortal /></ProtectedRoute>} />
+        <Route path="/admin/infrastructure/dashboard" element={<ProtectedMinistryStaff><InfrastructureMinistryDashboard /></ProtectedMinistryStaff>} />
+        <Route path="/admin/transport/dashboard" element={<ProtectedMinistryStaff><TransportMinistryDashboard /></ProtectedMinistryStaff>} />
         <Route path="/agriculture/province/:provinceName" element={<AgricultureProvincePage />} />
         <Route path="/agriculture/search" element={<AgricultureSearch />} />
         <Route

@@ -3974,7 +3974,8 @@ service cloud.firestore {
         && request.resource.data.reporterUserId == request.auth.uid
         && request.resource.data.targetType in [
              'investmentOpportunity', 'marketplaceListing', 'startup',
-             'cooperative', 'agriculturalOpportunity', 'agricultureProfile'
+             'cooperative', 'agriculturalOpportunity', 'agricultureProfile',
+             'infrastructureRecord', 'infrastructureProject', 'transportOperator'
            ]
         && isNonEmptyString(request.resource.data.targetId)
         && isNonEmptyString(request.resource.data.targetTitle)

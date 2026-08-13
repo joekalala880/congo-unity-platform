@@ -97,6 +97,12 @@ function AdminDashboard() {
         <Link to="/admin/environment/resources">Environment Portal Administration</Link>
         <Link to="/admin/environment/water-resources">Water Resources Administration</Link>
         <Link to="/admin/environment/dashboard">Environment Ministry Dashboard</Link>
+        <Link to="/admin/infrastructure/registry">Infrastructure Registry Administration</Link>
+        <Link to="/admin/infrastructure/projects">Infrastructure Project Administration</Link>
+        <Link to="/admin/infrastructure/reports">Infrastructure Reports &amp; Alerts</Link>
+        <Link to="/admin/infrastructure/dashboard">Infrastructure Ministry Dashboard</Link>
+        <Link to="/admin/transport">Transport Operator &amp; Route Administration</Link>
+        <Link to="/admin/transport/dashboard">Transport Ministry Dashboard</Link>
       </aside>
 
       <main className="admin-main">

@@ -126,6 +126,35 @@ function GovernmentServices() {
           </Link>
         </div>
 
+        <div className="govsvc-card">
+          <h3>Commercial Transport Permit Application</h3>
+          <p>Not verified official DRC permit requirements or fees — a Congo Unity Platform request workflow only.</p>
+          <Link to="/government/services/commercial-transport-permit">
+            <button>Start Application</button>
+          </Link>
+        </div>
+
+        <div className="govsvc-card">
+          <h3>Transport Operator License Application</h3>
+          <Link to="/government/services/transport-operator-license">
+            <button>Start Application</button>
+          </Link>
+        </div>
+
+        <div className="govsvc-card">
+          <h3>Freight Permit Application</h3>
+          <Link to="/government/services/freight-permit">
+            <button>Start Application</button>
+          </Link>
+        </div>
+
+        <div className="govsvc-card">
+          <h3>Public Transportation Permit Application</h3>
+          <Link to="/government/services/public-transportation-permit">
+            <button>Start Application</button>
+          </Link>
+        </div>
+
         <div className="govsvc-card govsvc-card-disabled">
           <h3>More services coming soon</h3>
           <p>Additional request workflows will be added here in future updates.</p>

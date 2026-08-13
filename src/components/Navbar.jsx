@@ -161,6 +161,14 @@ function Navbar() {
           <Link to="/environment/water-resources" onClick={closeMenu}>Water Resources</Link>
         </NavGroup>
 
+        <NavGroup label="Infrastructure & Transport" id="infrastructure" openGroup={openGroup} setOpenGroup={setOpenGroup}>
+          <Link to="/infrastructure" onClick={closeMenu}>Infrastructure Registry</Link>
+          <Link to="/infrastructure/projects" onClick={closeMenu}>Infrastructure Projects</Link>
+          {user && <Link to="/infrastructure/report" onClick={closeMenu}>Report an Infrastructure Issue</Link>}
+          <Link to="/transport" onClick={closeMenu}>Public Transportation Portal</Link>
+          {user && <Link to="/transport/operators/mine" onClick={closeMenu}>My Transport Operator</Link>}
+        </NavGroup>
+
         {user && (
           <NavGroup label="Digital Identity" id="identity" openGroup={openGroup} setOpenGroup={setOpenGroup}>
             <Link to="/identity" onClick={closeMenu}>Identity Dashboard</Link>
