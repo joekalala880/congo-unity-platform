@@ -189,7 +189,7 @@ async function seedCooperativeWithAdmin(overrides = {}) {
     const db = context.firestore();
     await setDoc(doc(db, "cooperatives", cooperativeId), cooperativePayload({ cooperativeId, createdBy, ...overrides }));
     await setDoc(doc(db, "cooperativeMembers", `${cooperativeId}_${createdBy}`), {
-      cooperativeId, userId: createdBy, role: "admin", status: "active", requestMessage: "",
+      cooperativeId, userId: createdBy, userEmail: createdBy === OWNER_UID ? OWNER_EMAIL : "", role: "admin", status: "active", requestMessage: "",
       createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
     });
   });
@@ -205,7 +205,7 @@ describe("cooperatives — self-service founding, verification-gated visibility"
     await setDoc(doc(ownerDb(), "cooperatives", "COOP-B"), cooperativePayload({ cooperativeId: "COOP-B" }));
     await assertSucceeds(
       setDoc(doc(ownerDb(), "cooperativeMembers", "COOP-B_" + OWNER_UID), {
-        cooperativeId: "COOP-B", userId: OWNER_UID, role: "admin", status: "active", requestMessage: "",
+        cooperativeId: "COOP-B", userId: OWNER_UID, userEmail: OWNER_EMAIL, role: "admin", status: "active", requestMessage: "",
         createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
       })
     );
@@ -265,7 +265,7 @@ describe("cooperativeMembers — join/accept/decline/remove, cross-cooperative d
     const cooperativeId = await seedCooperativeWithAdmin();
     await assertSucceeds(
       setDoc(doc(strangerDb(), "cooperativeMembers", `${cooperativeId}_${STRANGER_UID}`), {
-        cooperativeId, userId: STRANGER_UID, role: "member", status: "pending", requestMessage: "I farm nearby.",
+        cooperativeId, userId: STRANGER_UID, userEmail: STRANGER_EMAIL, role: "member", status: "pending", requestMessage: "I farm nearby.",
         createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
       })
     );

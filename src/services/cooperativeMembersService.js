@@ -11,7 +11,7 @@ function memberEntryIdFor(cooperativeId, userId) {
 export async function requestToJoinCooperative(user, cooperativeId, requestMessage) {
   const id = memberEntryIdFor(cooperativeId, user.uid);
   await setDoc(doc(db, COLLECTION, id), {
-    cooperativeId, userId: user.uid, role: "member", status: "pending",
+    cooperativeId, userId: user.uid, userEmail: user.email, role: "member", status: "pending",
     requestMessage: requestMessage || "",
     createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
   });

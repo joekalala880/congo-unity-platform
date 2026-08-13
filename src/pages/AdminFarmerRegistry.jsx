@@ -12,6 +12,7 @@ import {
 } from "../services/farmersService";
 import { FARM_STATUS_LABELS, VERIFICATION_STATUS_LABELS, farmTypeLabel } from "../services/agricultureV8Types";
 import { createNotification } from "../services/notificationService";
+import { logAgricultureMinistryAction } from "../services/agricultureAuditLogService";
 import "./CrisisForms.css";
 import "./AdminCrisis.css";
 
@@ -67,6 +68,7 @@ function AdminFarmerRegistry() {
     try {
       await verifyFarmer(farmer.id);
       await notifyOwner(farmer, `Your farm record (${farmer.farmerId}) was verified and is now listed in the public Farmer Directory.`);
+      await logAgricultureMinistryAction(staff, { action: "farmer_verified", targetType: "farmer", targetId: farmer.id, details: farmer.farmerId });
       await loadAll();
     } catch (err) {
       console.error("Failed to verify farmer:", err);
@@ -82,6 +84,7 @@ function AdminFarmerRegistry() {
     try {
       await rejectFarmer(farmer.id, note);
       await notifyOwner(farmer, `Your farm record (${farmer.farmerId}) was not verified.${note ? ` Reason: ${note}` : ""}`);
+      await logAgricultureMinistryAction(staff, { action: "farmer_rejected", targetType: "farmer", targetId: farmer.id, details: note });
       setRejectNoteById((prev) => ({ ...prev, [farmer.id]: "" }));
       await loadAll();
     } catch (err) {
@@ -95,7 +98,9 @@ function AdminFarmerRegistry() {
   const toggleStatus = async (farmer) => {
     setBusyId(farmer.id);
     try {
-      await setFarmerStatus(farmer.id, farmer.status === "active" ? "suspended" : "active");
+      const nextStatus = farmer.status === "active" ? "suspended" : "active";
+      await setFarmerStatus(farmer.id, nextStatus);
+      await logAgricultureMinistryAction(staff, { action: `farmer_status_${nextStatus}`, targetType: "farmer", targetId: farmer.id });
       await loadAll();
     } catch (err) {
       console.error("Failed to update farmer status:", err);

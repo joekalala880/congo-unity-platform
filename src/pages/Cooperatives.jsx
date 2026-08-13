@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { listPublicCooperatives } from "../services/cooperativesService";
+import ReportContentButton from "../components/ReportContentButton";
 import "./Crisis.css";
 
 function Cooperatives() {
@@ -75,6 +76,7 @@ function Cooperatives() {
               {c.leadership && <p><strong>Leadership:</strong> {c.leadership}</p>}
               {c.contactPhone && <p><strong>Phone:</strong> {c.contactPhone}</p>}
               {c.contactEmail && <p><strong>Email:</strong> {c.contactEmail}</p>}
+              <ReportContentButton targetType="cooperative" targetId={c.id} targetTitle={c.name} />
             </div>
           ))}
         </div>

@@ -3,6 +3,15 @@ import {
 } from "firebase/firestore";
 import { db } from "../firebase";
 
+// Ministry/admin-only in practice — congoleseProfiles read access for a
+// profile that isn't your own requires isMinistryStaff()/isAdmin(). Used
+// only to address a review-outcome notification to the cooperative's
+// founding admin.
+export async function getCooperativeCreatorEmail(userId) {
+  const snap = await getDoc(doc(db, "congoleseProfiles", userId));
+  return snap.exists() ? snap.data().email || null : null;
+}
+
 const COLLECTION = "cooperatives";
 
 function generateCooperativeId() {
@@ -52,7 +61,7 @@ export async function createCooperative(user, fields) {
   await setDoc(doc(db, COLLECTION, cooperativeId), payload);
 
   await setDoc(doc(db, "cooperativeMembers", `${cooperativeId}_${user.uid}`), {
-    cooperativeId, userId: user.uid, role: "admin", status: "active", requestMessage: "",
+    cooperativeId, userId: user.uid, userEmail: user.email, role: "admin", status: "active", requestMessage: "",
     createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
   });
 

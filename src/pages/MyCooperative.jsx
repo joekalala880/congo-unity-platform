@@ -20,6 +20,8 @@ import {
 } from "../services/cooperativeMembersService";
 import { DRC_PROVINCES } from "../services/drcProvinces";
 import { VERIFICATION_STATUS_LABELS } from "../services/agricultureV8Types";
+import { createNotification } from "../services/notificationService";
+import { logCooperativeMembershipChange } from "../services/agricultureAuditLogService";
 import "./Crisis.css";
 import "./CreateBusiness.css";
 import "./MyBusinesses.css";
@@ -159,10 +161,26 @@ function MyCooperative() {
     await load(user.uid);
   };
 
+  const notifyMember = async (coopId, memberUserId, message) => {
+    const entry = (rosterByCoopId[coopId] || []).find((m) => m.userId === memberUserId);
+    if (!entry?.userEmail) return;
+    try {
+      await createNotification({
+        to: entry.userEmail, from: "Congo Unity Cooperative", fromUserId: user.uid, type: "Cooperative Membership Update",
+        message, relatedRoute: "/agriculture/cooperatives/mine",
+      });
+    } catch (err) {
+      console.error("Failed to notify member:", err);
+    }
+  };
+
   const handleAccept = async (coopId, memberUserId) => {
     setBusyId(memberUserId);
     try {
+      const coopName = myCoops.find((c) => c.id === coopId)?.name || "the cooperative";
       await acceptMember(coopId, memberUserId);
+      await notifyMember(coopId, memberUserId, `Your request to join "${coopName}" was accepted.`);
+      await logCooperativeMembershipChange(user, { targetId: coopId, details: `Member ${memberUserId} accepted.` });
       await refreshRoster(coopId);
     } catch (err) {
       console.error("Failed to accept member:", err);
@@ -175,7 +193,10 @@ function MyCooperative() {
   const handleDecline = async (coopId, memberUserId) => {
     setBusyId(memberUserId);
     try {
+      const coopName = myCoops.find((c) => c.id === coopId)?.name || "the cooperative";
       await declineMember(coopId, memberUserId);
+      await notifyMember(coopId, memberUserId, `Your request to join "${coopName}" was declined.`);
+      await logCooperativeMembershipChange(user, { targetId: coopId, details: `Member ${memberUserId} declined.` });
       await refreshRoster(coopId);
     } catch (err) {
       console.error("Failed to decline member:", err);
@@ -189,7 +210,10 @@ function MyCooperative() {
     if (!window.confirm("Remove this member?")) return;
     setBusyId(memberUserId);
     try {
+      const coopName = myCoops.find((c) => c.id === coopId)?.name || "the cooperative";
       await removeMember(coopId, memberUserId);
+      await notifyMember(coopId, memberUserId, `You have been removed from "${coopName}".`);
+      await logCooperativeMembershipChange(user, { targetId: coopId, details: `Member ${memberUserId} removed.` });
       await refreshRoster(coopId);
     } catch (err) {
       console.error("Failed to remove member:", err);

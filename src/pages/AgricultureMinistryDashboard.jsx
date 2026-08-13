@@ -9,6 +9,7 @@ import { listAllAgriculturalOpportunities } from "../services/agriculturalOpport
 import { listAllAgricultureProfiles } from "../services/agricultureProfilesService";
 import { listAllCropDiseaseReports } from "../services/cropDiseaseReportsService";
 import { listAllAgricultureAlerts } from "../services/agricultureAlertsService";
+import { AVAILABILITY_STATUS_LABELS } from "../services/agricultureV8Types";
 import "./AdminCrisis.css";
 
 function formatDate(value) {
@@ -72,6 +73,24 @@ function AgricultureMinistryDashboard() {
     farmers.forEach((f) => { counts[f.province] = (counts[f.province] || 0) + 1; });
     return Object.entries(counts).sort((a, b) => b[1] - a[1]);
   }, [farmers]);
+
+  const cooperativesByProvince = useMemo(() => {
+    const counts = {};
+    cooperatives.forEach((c) => { counts[c.province] = (counts[c.province] || 0) + 1; });
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  }, [cooperatives]);
+
+  const farmersByCrop = useMemo(() => {
+    const counts = {};
+    farmers.forEach((f) => (f.crops || []).forEach((crop) => { counts[crop] = (counts[crop] || 0) + 1; }));
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  }, [farmers]);
+
+  const listingsByAvailability = useMemo(() => {
+    const counts = {};
+    listings.forEach((l) => { counts[l.availabilityStatus] = (counts[l.availabilityStatus] || 0) + 1; });
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  }, [listings]);
 
   const recentActivity = useMemo(() => {
     const items = [
@@ -145,6 +164,54 @@ function AgricultureMinistryDashboard() {
                 {farmersByProvince.map(([province, count]) => (
                   <div className="admcrisis-row-inline" key={province}>
                     <span>{province || "Unspecified"}</span>
+                    <span>{count}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="admcrisis-section">
+            <h2>Cooperatives by Province</h2>
+            {cooperativesByProvince.length === 0 ? (
+              <p className="admcrisis-empty">No cooperative records yet.</p>
+            ) : (
+              <div className="admcrisis-list">
+                {cooperativesByProvince.map(([province, count]) => (
+                  <div className="admcrisis-row-inline" key={province}>
+                    <span>{province || "Unspecified"}</span>
+                    <span>{count}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="admcrisis-section">
+            <h2>Farmers by Crop</h2>
+            {farmersByCrop.length === 0 ? (
+              <p className="admcrisis-empty">No crop data yet.</p>
+            ) : (
+              <div className="admcrisis-list">
+                {farmersByCrop.map(([crop, count]) => (
+                  <div className="admcrisis-row-inline" key={crop}>
+                    <span>{crop}</span>
+                    <span>{count}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="admcrisis-section">
+            <h2>Produce Availability</h2>
+            {listingsByAvailability.length === 0 ? (
+              <p className="admcrisis-empty">No agriculture marketplace listings yet.</p>
+            ) : (
+              <div className="admcrisis-list">
+                {listingsByAvailability.map(([status, count]) => (
+                  <div className="admcrisis-row-inline" key={status}>
+                    <span>{AVAILABILITY_STATUS_LABELS[status] || status || "Unspecified"}</span>
                     <span>{count}</span>
                   </div>
                 ))}

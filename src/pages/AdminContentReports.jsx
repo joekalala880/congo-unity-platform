@@ -63,7 +63,7 @@ function AdminContentReports() {
     <section className="register-section admcrisis-page">
       <div className="register-header">
         <h1>Content Reports</h1>
-        <p>Fraud &amp; moderation queue for investment opportunities, marketplace listings, and startups. Fake business, scam job, and abusive-employer reports are handled in their own existing queues.</p>
+        <p>Fraud &amp; moderation queue for investment opportunities, marketplace listings, startups, cooperatives, agricultural opportunities/grants, and buyer/supplier profiles. Fake business, scam job, and abusive-employer reports are handled in their own existing queues.</p>
       </div>
 
       {error && <p className="register-form__error" role="alert">{error}</p>}

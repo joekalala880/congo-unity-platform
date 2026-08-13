@@ -4,6 +4,7 @@ import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "../firebase";
 import { getListing } from "../services/marketplaceListingsService";
 import { sendInquiry } from "../services/marketplaceInquiriesService";
+import { createNotification } from "../services/notificationService";
 import { marketplaceCategoryLabel } from "../services/marketplaceTypes";
 import { AVAILABILITY_STATUS_LABELS, agricultureMarketplaceCategoryLabel } from "../services/agricultureV8Types";
 import ReportContentButton from "../components/ReportContentButton";
@@ -53,6 +54,17 @@ function MarketplaceListingDetails() {
     setError("");
     try {
       await sendInquiry(user, listing, message.trim());
+      if (listing.ownerEmail) {
+        try {
+          await createNotification({
+            to: listing.ownerEmail, from: "Congo Unity Marketplace", fromUserId: user.uid,
+            type: "New Marketplace Inquiry", message: `You have a new inquiry on "${listing.title}".`,
+            relatedRoute: "/my-marketplace-listings",
+          });
+        } catch (notifyErr) {
+          console.error("Failed to notify listing owner of inquiry:", notifyErr);
+        }
+      }
       setSent(true);
     } catch (err) {
       console.error("Failed to send inquiry:", err);

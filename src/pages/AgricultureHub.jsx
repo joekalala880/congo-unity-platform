@@ -15,6 +15,7 @@ import {
   agriculturalOpportunityTypeLabel,
 } from "../services/agricultureTypes";
 import { DRC_PROVINCES } from "../services/drcProvinces";
+import ReportContentButton from "../components/ReportContentButton";
 import "./CrisisForms.css";
 import "./StartupHubPlatform.css";
 
@@ -217,6 +218,7 @@ function AgricultureHub() {
               {p.produceOrServices && <p><strong>Produce/Services:</strong> {p.produceOrServices}</p>}
               <p><strong>Province:</strong> {p.province || "—"}</p>
               <p><strong>Contact:</strong> {p.contactMethod}</p>
+              <ReportContentButton targetType="agricultureProfile" targetId={p.id} targetTitle={p.name} />
             </div>
           ))}
         </div>
@@ -242,6 +244,7 @@ function AgricultureHub() {
               <button type="button" onClick={() => toggleSaveOpportunity(o)}>
                 {savedOpportunityIds.has(o.id) ? "Unsave" : "Save"}
               </button>
+              <ReportContentButton targetType="agriculturalOpportunity" targetId={o.id} targetTitle={o.name} />
             </div>
           ))}
         </div>

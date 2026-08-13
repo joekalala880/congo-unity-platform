@@ -4,11 +4,14 @@ import { auth } from "../firebase";
 import useMinistryRole from "../hooks/useMinistryRole";
 import useUserRole from "../hooks/useUserRole";
 import {
+  getCooperativeCreatorEmail,
   listAllCooperatives,
   rejectCooperative,
   setCooperativeStatus,
   verifyCooperative,
 } from "../services/cooperativesService";
+import { createNotification } from "../services/notificationService";
+import { logAgricultureMinistryAction } from "../services/agricultureAuditLogService";
 import { VERIFICATION_STATUS_LABELS } from "../services/agricultureV8Types";
 import "./CrisisForms.css";
 import "./AdminCrisis.css";
@@ -45,10 +48,25 @@ function AdminCooperativeRegistry() {
 
   useEffect(() => { (async () => { await loadAll(); })(); }, [loadAll]);
 
+  const notifyFounder = async (coop, message) => {
+    try {
+      const email = await getCooperativeCreatorEmail(coop.createdBy);
+      if (!email) return;
+      await createNotification({
+        to: email, from: "Congo Unity Agriculture Ministry",
+        type: "Cooperative Registry Update", message, relatedRoute: "/agriculture/cooperatives/mine",
+      });
+    } catch (err) {
+      console.error("Failed to notify cooperative founder:", err);
+    }
+  };
+
   const approve = async (coop) => {
     setBusyId(coop.id);
     try {
       await verifyCooperative(coop.id);
+      await notifyFounder(coop, `Your cooperative "${coop.name}" was verified and is now listed publicly.`);
+      await logAgricultureMinistryAction(staff, { action: "cooperative_verified", targetType: "cooperative", targetId: coop.id, details: coop.name });
       await loadAll();
     } catch (err) {
       console.error("Failed to verify cooperative:", err);
@@ -63,6 +81,8 @@ function AdminCooperativeRegistry() {
     setBusyId(coop.id);
     try {
       await rejectCooperative(coop.id, note);
+      await notifyFounder(coop, `Your cooperative "${coop.name}" was not verified.${note ? ` Reason: ${note}` : ""}`);
+      await logAgricultureMinistryAction(staff, { action: "cooperative_rejected", targetType: "cooperative", targetId: coop.id, details: note });
       setRejectNoteById((prev) => ({ ...prev, [coop.id]: "" }));
       await loadAll();
     } catch (err) {
@@ -76,7 +96,9 @@ function AdminCooperativeRegistry() {
   const toggleStatus = async (coop) => {
     setBusyId(coop.id);
     try {
-      await setCooperativeStatus(coop.id, coop.status === "active" ? "suspended" : "active");
+      const nextStatus = coop.status === "active" ? "suspended" : "active";
+      await setCooperativeStatus(coop.id, nextStatus);
+      await logAgricultureMinistryAction(staff, { action: `cooperative_status_${nextStatus}`, targetType: "cooperative", targetId: coop.id, details: coop.name });
       await loadAll();
     } catch (err) {
       console.error("Failed to update cooperative status:", err);

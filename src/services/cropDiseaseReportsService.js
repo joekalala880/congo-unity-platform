@@ -1,7 +1,16 @@
-import { addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
+import { addDoc, collection, doc, getDoc, getDocs, query, serverTimestamp, updateDoc, where } from "firebase/firestore";
 import { db } from "../firebase";
 
 const COLLECTION = "cropDiseaseReports";
+
+// Ministry/admin-only in practice — congoleseProfiles read access for a
+// profile that isn't your own requires isMinistryStaff()/isAdmin(). Used
+// only to address a review-outcome notification to the reporter, mirroring
+// getCooperativeCreatorEmail() in cooperativesService.js.
+export async function getCropDiseaseReporterEmail(reporterId) {
+  const snap = await getDoc(doc(db, "congoleseProfiles", reporterId));
+  return snap.exists() ? snap.data().email || null : null;
+}
 
 export const SEVERITY_LEVELS = [
   { value: "low", label: "Low" },

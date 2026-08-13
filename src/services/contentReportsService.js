@@ -7,6 +7,9 @@ export const CONTENT_REPORT_TARGET_LABELS = {
   investmentOpportunity: "Investment Opportunity",
   marketplaceListing: "Marketplace Listing",
   startup: "Startup",
+  cooperative: "Cooperative",
+  agriculturalOpportunity: "Agricultural Opportunity/Grant",
+  agricultureProfile: "Buyer/Supplier Profile",
 };
 
 export async function reportContent(currentUser, { targetType, targetId, targetTitle, reason }) {

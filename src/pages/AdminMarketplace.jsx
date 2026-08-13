@@ -4,6 +4,8 @@ import { doc, serverTimestamp, updateDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { listAllListings } from "../services/marketplaceListingsService";
 import { LISTING_STATUS_LABELS, listingStatusBadgeSuffix, marketplaceCategoryLabel } from "../services/marketplaceTypes";
+import { createNotification } from "../services/notificationService";
+import { logAgricultureMinistryAction } from "../services/agricultureAuditLogService";
 import "./CrisisForms.css";
 import "./AdminCrisis.css";
 
@@ -42,10 +44,26 @@ function AdminMarketplace() {
   const pending = listings.filter((l) => l.status === "pending_approval");
   const decided = listings.filter((l) => l.status !== "pending_approval" && l.status !== "draft");
 
+  const notifySeller = async (listing, message) => {
+    if (!listing.ownerEmail) return;
+    try {
+      await createNotification({
+        to: listing.ownerEmail, from: "Congo Unity Marketplace",
+        type: "Marketplace Listing Update", message, relatedRoute: "/my-marketplace-listings",
+      });
+    } catch (err) {
+      console.error("Failed to notify listing owner:", err);
+    }
+  };
+
   const approve = async (listing) => {
     setBusyId(listing.id);
     try {
       await updateDoc(doc(db, "marketplaceListings", listing.id), { status: "approved", adminMessage: "", updatedAt: serverTimestamp() });
+      await notifySeller(listing, `Your listing "${listing.title}" was approved and is now live.`);
+      if (listing.category === "agriculture" && admin) {
+        await logAgricultureMinistryAction(admin, { action: "marketplace_listing_approved", targetType: "marketplaceListing", targetId: listing.id, details: listing.title });
+      }
       await loadAll();
     } catch (err) {
       console.error("Failed to approve listing:", err);
@@ -65,6 +83,10 @@ function AdminMarketplace() {
     setBusyId(listing.id);
     try {
       await updateDoc(doc(db, "marketplaceListings", listing.id), { status: "rejected", adminMessage: reason.trim(), updatedAt: serverTimestamp() });
+      await notifySeller(listing, `Your listing "${listing.title}" was rejected. Reason: ${reason.trim()}`);
+      if (listing.category === "agriculture" && admin) {
+        await logAgricultureMinistryAction(admin, { action: "marketplace_listing_rejected", targetType: "marketplaceListing", targetId: listing.id, details: reason.trim() });
+      }
       await loadAll();
     } catch (err) {
       console.error("Failed to reject listing:", err);

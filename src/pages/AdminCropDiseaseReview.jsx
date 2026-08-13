@@ -4,11 +4,14 @@ import { auth } from "../firebase";
 import useMinistryRole from "../hooks/useMinistryRole";
 import useUserRole from "../hooks/useUserRole";
 import {
+  getCropDiseaseReporterEmail,
   listAllCropDiseaseReports,
   setCropDiseaseReportStatus,
   CROP_DISEASE_STATUS_LABELS,
   severityLabel,
 } from "../services/cropDiseaseReportsService";
+import { createNotification } from "../services/notificationService";
+import { logAgricultureMinistryAction } from "../services/agricultureAuditLogService";
 import {
   AGRICULTURE_ALERT_CATEGORIES,
   createAgricultureAlert,
@@ -63,8 +66,22 @@ function AdminCropDiseaseReview() {
   const setStatus = async (report, status) => {
     setBusyId(report.id);
     try {
-      await setCropDiseaseReportStatus(report.id, status, noteById[report.id] || "");
+      const note = noteById[report.id] || "";
+      await setCropDiseaseReportStatus(report.id, status, note);
+      await logAgricultureMinistryAction(staff, { action: `crop_disease_report_${status}`, targetType: "cropDiseaseReport", targetId: report.id, details: note });
       setNoteById((prev) => ({ ...prev, [report.id]: "" }));
+      try {
+        const email = await getCropDiseaseReporterEmail(report.reporterId);
+        if (email) {
+          await createNotification({
+            to: email, from: "Congo Unity Agriculture Ministry", type: "Crop Disease Report Update",
+            message: `Your crop disease report for "${report.crop}" is now: ${CROP_DISEASE_STATUS_LABELS[status] || status}.${note ? ` Note: ${note}` : ""}`,
+            relatedRoute: "/agriculture/report-crop-disease",
+          });
+        }
+      } catch (notifyErr) {
+        console.error("Failed to notify reporter:", notifyErr);
+      }
       await loadAll();
     } catch (err) {
       console.error("Failed to update report status:", err);
@@ -81,7 +98,8 @@ function AdminCropDiseaseReview() {
       return;
     }
     try {
-      await createAgricultureAlert(staff, alertFields);
+      const alertId = await createAgricultureAlert(staff, alertFields);
+      await logAgricultureMinistryAction(staff, { action: "public_alert_created", targetType: "agricultureAlert", targetId: alertId, details: alertFields.title });
       setAlertFields(EMPTY_ALERT);
       await loadAll();
     } catch (err) {
@@ -92,7 +110,9 @@ function AdminCropDiseaseReview() {
 
   const toggleAlertStatus = async (alert) => {
     try {
-      await setAgricultureAlertStatus(alert.id, alert.status === "active" ? "expired" : "active");
+      const nextStatus = alert.status === "active" ? "expired" : "active";
+      await setAgricultureAlertStatus(alert.id, nextStatus);
+      await logAgricultureMinistryAction(staff, { action: `agriculture_alert_${nextStatus}`, targetType: "agricultureAlert", targetId: alert.id, details: alert.title });
       await loadAll();
     } catch (err) {
       console.error("Failed to update alert status:", err);

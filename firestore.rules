@@ -2207,7 +2207,8 @@ service cloud.firestore {
                  'New Applicant Received', 'Mentorship Request', 'Mentorship Update',
                  'RSVP Confirmed', 'Event Updated', 'Event Cancelled',
                  'License Expiration Reminder', 'Document Expiration Reminder',
-                 'Application Submitted'
+                 'Application Submitted', 'Cooperative Membership Update',
+                 'New Marketplace Inquiry'
                ]
             && request.resource.data.fromUserId == request.auth.uid
             // The self-only types above (expiration reminders, submission
@@ -3931,7 +3932,10 @@ service cloud.firestore {
 
       allow create: if isSignedIn()
         && request.resource.data.reporterUserId == request.auth.uid
-        && request.resource.data.targetType in ['investmentOpportunity', 'marketplaceListing', 'startup']
+        && request.resource.data.targetType in [
+             'investmentOpportunity', 'marketplaceListing', 'startup',
+             'cooperative', 'agriculturalOpportunity', 'agricultureProfile'
+           ]
         && isNonEmptyString(request.resource.data.targetId)
         && isNonEmptyString(request.resource.data.targetTitle)
         && isNonEmptyString(request.resource.data.reason)
@@ -4521,10 +4525,11 @@ service cloud.firestore {
       allow create: if isSignedIn()
         && memberEntryId == request.resource.data.cooperativeId + '_' + request.resource.data.userId
         && request.resource.data.userId == request.auth.uid
+        && request.resource.data.userEmail == request.auth.token.email
         && request.resource.data.createdAt is timestamp
         && request.resource.data.updatedAt is timestamp
         && request.resource.data.keys().hasOnly([
-             'cooperativeId', 'userId', 'role', 'status', 'requestMessage', 'createdAt', 'updatedAt'
+             'cooperativeId', 'userId', 'userEmail', 'role', 'status', 'requestMessage', 'createdAt', 'updatedAt'
            ])
         && (
           (
@@ -4553,7 +4558,7 @@ service cloud.firestore {
           || (resource.data.status == 'active' && request.resource.data.status == 'removed')
         )
         && request.resource.data.keys().hasOnly([
-             'cooperativeId', 'userId', 'role', 'status', 'requestMessage', 'createdAt', 'updatedAt'
+             'cooperativeId', 'userId', 'userEmail', 'role', 'status', 'requestMessage', 'createdAt', 'updatedAt'
            ])
         || (
           // The requester can withdraw their own still-pending request.
@@ -4730,6 +4735,45 @@ service cloud.firestore {
            ]);
 
       allow delete: if isAdmin();
+    }
+
+    // ---------- V8.0 Phase 23: agricultureAuditLogs ----------
+    // Append-only trail for sensitive Agriculture/Environment actions not
+    // already covered by an existing audit collection — farmer/cooperative
+    // verification, crop-disease-report review, public alert creation,
+    // marketplace listing suspension, and administrative overrides (all
+    // ministry_staff-driven), plus cooperative membership changes (a plain
+    // citizen's action, since a cooperative admin is not necessarily
+    // ministry staff — mirrors serviceApplicationAuditLogs' dual actorRole
+    // pattern above). Environmental permit decisions are already audited
+    // via the existing serviceApplicationAuditLogs (reused, not
+    // duplicated) — this collection deliberately does not overlap it.
+    match /agricultureAuditLogs/{logId} {
+      allow read: if isAdmin() || isMinistryStaffOf('agriculture') || isMinistryStaffOf('environment');
+
+      allow create: if isSignedIn()
+        && request.resource.data.actorId == request.auth.uid
+        && isNonEmptyString(request.resource.data.action)
+        && isNonEmptyString(request.resource.data.targetType)
+        && isNonEmptyString(request.resource.data.targetId)
+        && request.resource.data.actorRole in ['ministry_staff', 'citizen']
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'action', 'targetType', 'targetId', 'actorId', 'actorEmail', 'actorRole', 'details', 'createdAt'
+           ])
+        && (
+          (request.resource.data.actorRole == 'ministry_staff'
+            && (isAdmin() || isMinistryStaffOf('agriculture') || isMinistryStaffOf('environment')))
+          || (
+            request.resource.data.actorRole == 'citizen'
+            && request.resource.data.action == 'cooperative_membership_change'
+            && request.resource.data.targetType == 'cooperative'
+            && isCooperativeAdminOf(request.resource.data.targetId)
+          )
+        );
+
+      allow update: if false;
+      allow delete: if false;
     }
 
     // ---------- V8.0 Phase 11/13: Environment Portal & Forestry Module ----------
