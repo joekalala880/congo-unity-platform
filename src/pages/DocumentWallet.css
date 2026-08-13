@@ -75,6 +75,11 @@
   color: #cfcfcf;
 }
 
+.wallet-badge-pending {
+  background: rgba(154, 154, 154, 0.25);
+  color: #cfcfcf;
+}
+
 .wallet-card-number {
   color: #d9a441;
   font-family: monospace;

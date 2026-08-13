@@ -4,7 +4,7 @@ import { onAuthStateChanged } from "firebase/auth";
 import { addDoc, collection, getDocs, query, serverTimestamp, where } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { listMyApplications } from "../services/serviceApplicationsService";
-import { LICENSE_CLASSES } from "../services/serviceApplicationTypes";
+import { LICENSE_CLASSES, SERVICE_TYPES } from "../services/serviceApplicationTypes";
 import { getVerificationUrl } from "../services/identityService";
 import {
   getLicenseDisplayStatus,
@@ -12,6 +12,9 @@ import {
   listMyLicenses,
   maskLicenseNumber,
 } from "../services/driverLicensesService";
+import { listMyCertificates } from "../services/policeClearanceService";
+import { listMyLicenses as listMyBusinessLicenses } from "../services/businessLicensesService";
+import { LICENSE_STATUS_LABELS } from "../services/businessLicenseTypes";
 import QRCodeDisplay from "../components/identity/QRCodeDisplay";
 // Reuses the disclaimer + top-links styles already defined for
 // GovernmentServices/GovernmentServicesDashboard rather than redefining
@@ -48,6 +51,17 @@ function expirationStatus(expirationDate) {
   if (remaining < 0) return { key: "expired", label: "Expired" };
   if (remaining <= EXPIRING_SOON_DAYS) return { key: "expiring_soon", label: "Expiring Soon" };
   return { key: "active", label: "Active" };
+}
+
+// Police clearance certificates and business licenses can both be
+// revoked/suspended/pending independent of their expiration date — that
+// override takes priority over the plain expiration-based status.
+function issuedDocumentStatus(record) {
+  if (!record) return null;
+  if (record.status && record.status !== "active" && LICENSE_STATUS_LABELS[record.status]) {
+    return { key: record.status, label: LICENSE_STATUS_LABELS[record.status] };
+  }
+  return expirationStatus(record.expirationDate) || { key: "active", label: "Active" };
 }
 
 function maskCitizenId(citizenId) {
@@ -130,6 +144,8 @@ function DocumentWallet() {
   const [profile, setProfile] = useState(null);
   const [applications, setApplications] = useState([]);
   const [licenses, setLicenses] = useState([]);
+  const [certificates, setCertificates] = useState([]);
+  const [businessLicenses, setBusinessLicenses] = useState([]);
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -145,10 +161,12 @@ function DocumentWallet() {
       setLoading(true);
       setError("");
       try {
-        const [profileSnap, apps, myLicenses, appAuditSnap, licenseAuditSnap] = await Promise.all([
+        const [profileSnap, apps, myLicenses, myCertificates, myBusinessLicenses, appAuditSnap, licenseAuditSnap] = await Promise.all([
           getDocs(query(collection(db, "congoleseProfiles"), where("email", "==", currentUser.email))),
           listMyApplications(currentUser.uid),
           listMyLicenses(currentUser.uid),
+          listMyCertificates(currentUser.uid),
+          listMyBusinessLicenses(currentUser.uid),
           getDocs(query(collection(db, "serviceApplicationAuditLogs"), where("userId", "==", currentUser.uid))),
           getDocs(query(collection(db, "driverLicenseAuditLogs"), where("userId", "==", currentUser.uid))),
         ]);
@@ -156,6 +174,12 @@ function DocumentWallet() {
         if (!profileSnap.empty) setProfile({ id: profileSnap.docs[0].id, ...profileSnap.docs[0].data() });
         setApplications(apps);
         setLicenses(myLicenses);
+        setCertificates(
+          [...myCertificates].sort((a, b) => (b.issueDate || "").localeCompare(a.issueDate || ""))
+        );
+        setBusinessLicenses(
+          [...myBusinessLicenses].sort((a, b) => (b.issueDate || "").localeCompare(a.issueDate || ""))
+        );
 
         const currentPassport = apps.find((a) => a.serviceType === "passport" && a.status === "approved" && !a.supersededBy);
         // Fire-and-forget — best-effort reminder, shouldn't block wallet load.
@@ -213,6 +237,21 @@ function DocumentWallet() {
 
   const passportExpiry = approvedPassport?.issuedExpirationDate ? expirationStatus(approvedPassport.issuedExpirationDate) : null;
   const licenseStatus = currentLicense ? getLicenseDisplayStatus(currentLicense) : null;
+  const currentCertificate = certificates[0] || null;
+  const certificateStatus = issuedDocumentStatus(currentCertificate);
+  const currentBusinessLicense = businessLicenses[0] || null;
+  const businessLicenseStatus = issuedDocumentStatus(currentBusinessLicense);
+
+  // Every OTHER approved civil/permit document (marriage, death, residence,
+  // civil-record correction, environmental/forestry/water/transport
+  // permits, etc.) — rendered generically from serviceApplicationTypes
+  // instead of hand-writing a wallet-card per service type the way
+  // birth_certificate/passport/driver_license/police_clearance already
+  // are above.
+  const COVERED_SERVICE_TYPES = ["birth_certificate", "passport", "driver_license", "police_clearance"];
+  const otherApprovedDocuments = applications.filter(
+    (a) => a.status === "approved" && !a.supersededBy && !COVERED_SERVICE_TYPES.includes(a.serviceType)
+  );
 
   return (
     <section className="register-section">
@@ -328,6 +367,63 @@ function DocumentWallet() {
               </>
             )}
           </div>
+
+          <div className="wallet-card">
+            <div className="wallet-card-title">
+              <h3>Police Clearance Certificate</h3>
+              {currentCertificate && <span className={`wallet-badge wallet-badge-${certificateStatus.key}`}>{certificateStatus.label}</span>}
+            </div>
+            {currentCertificate ? (
+              <>
+                <p className="wallet-card-number">{currentCertificate.certificateNumber}</p>
+                <p className="wallet-card-meta">Issued {currentCertificate.issueDate}</p>
+                <p className="wallet-card-meta">Expires {currentCertificate.expirationDate}</p>
+                {currentCertificate.status === "active" && (
+                  <QRCodeDisplay
+                    value={`${window.location.origin}/verify/police-clearance/${currentCertificate.certificateNumber}`}
+                    size={100}
+                  />
+                )}
+                <Link to="/government/applications" className="wallet-action-button">View Application</Link>
+              </>
+            ) : (
+              <>
+                <p className="wallet-card-meta">No police clearance certificate on file.</p>
+                <Link to="/government/services/police-clearance" className="wallet-action-button">Apply</Link>
+              </>
+            )}
+          </div>
+
+          {businessLicenses.length > 0 && (
+            <div className="wallet-card">
+              <div className="wallet-card-title">
+                <h3>Business License{businessLicenses.length > 1 ? "s" : ""}</h3>
+                <span className={`wallet-badge wallet-badge-${businessLicenseStatus.key}`}>{businessLicenseStatus.label}</span>
+              </div>
+              <p className="wallet-card-number">{currentBusinessLicense.licenseNumber}</p>
+              <p className="wallet-card-meta">{currentBusinessLicense.businessName}</p>
+              <p className="wallet-card-meta">Expires {currentBusinessLicense.expirationDate || "—"}</p>
+              {businessLicenses.length > 1 && (
+                <p className="wallet-card-meta">+{businessLicenses.length - 1} more license{businessLicenses.length > 2 ? "s" : ""}</p>
+              )}
+              <Link to="/business-portal" className="wallet-action-button">Manage in Business Portal</Link>
+            </div>
+          )}
+        </div>
+      )}
+
+      {!loading && otherApprovedDocuments.length > 0 && (
+        <div className="wallet-history">
+          <h2>Other Approved Documents</h2>
+          {otherApprovedDocuments.map((app) => (
+            <Link to={`/government/applications/${app.id}`} className="wallet-history-row" key={app.id}>
+              <div>
+                <span className="wallet-history-label">{SERVICE_TYPES[app.serviceType]?.label || app.serviceType}</span>
+                {app.issuedExpirationDate && <p className="wallet-history-message">Expires {app.issuedExpirationDate}</p>}
+              </div>
+              <span className="wallet-history-date">Approved {formatDate(app.reviewedAt)}</span>
+            </Link>
+          ))}
         </div>
       )}
 
