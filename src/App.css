@@ -213,6 +213,53 @@ button {
   }
 }
 
+.search-filter-tabs {
+  max-width: 850px;
+  margin: 24px auto 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.search-filter-tab {
+  margin-top: 0;
+  padding: 8px 16px;
+  border: 1px solid #ddd;
+  border-radius: 999px;
+  background: white;
+  color: #111111;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.search-filter-tab--active {
+  background: #111111;
+  color: white;
+  border-color: #111111;
+}
+
+.search-load-more {
+  margin-top: 12px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: #d9a441;
+  font-size: 14px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.search-load-more:hover {
+  text-decoration: underline;
+}
+
+.search-results-card {
+  max-width: 850px;
+  margin: 24px auto 0;
+  text-align: left;
+}
+
 .register-form__success {
   background: #eaf7ee;
   border: 1px solid #2f7a45;
