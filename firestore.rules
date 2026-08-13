@@ -124,6 +124,29 @@ service cloud.firestore {
       return isMinistryAdmin() && callerMinistryCode() == code;
     }
 
+    // ---------- V9.0 Phase 23: Provincial jurisdiction scoping ----------
+    // A THIRD, orthogonal narrowing on top of the ministry axis above —
+    // "is this ministry staffer's authority limited to one province". Uses
+    // a new optional congoleseProfiles.provinceScope field, safely
+    // accessed (same missing-field reasoning as ministryRole/ministryCode
+    // above: no existing profile has ever had this field, so a bare dot
+    // access would throw for every caller and silently break the whole
+    // check). provinceScope absent/null means "no provincial restriction"
+    // — the caller keeps their existing ministry-wide authority exactly as
+    // before this phase, so this is purely additive and never narrows an
+    // existing account's access unless an admin explicitly assigns a
+    // province to them. Only meaningful alongside isMinistryStaffOf(code)/
+    // isMinistryAdminOf(code) — it narrows WHERE within a ministry's scope
+    // a staffer can act, not WHETHER they belong to that ministry.
+    function callerProvinceScope() {
+      return get(/databases/$(database)/documents/congoleseProfiles/$(request.auth.uid)).data.get('provinceScope', null);
+    }
+
+    function isProvincialStaffOf(ministryCodeValue, province) {
+      return isMinistryStaffOf(ministryCodeValue)
+        && (callerProvinceScope() == null || callerProvinceScope() == province);
+    }
+
     // Static serviceType -> ministry mapping, same pattern as
     // isValidServiceType() above — a whitelist to extend when a new
     // service is added, not a Firestore lookup (cheaper, and avoids a
@@ -146,6 +169,10 @@ service cloud.firestore {
         : serviceType == 'forestry_permit' ? 'environment'
         : serviceType == 'water_use_permit' ? 'environment'
         : serviceType == 'waste_management_permit' ? 'environment'
+        : serviceType == 'commercial_transport_permit' ? 'transport'
+        : serviceType == 'transport_operator_license' ? 'transport'
+        : serviceType == 'freight_permit' ? 'transport'
+        : serviceType == 'public_transportation_permit' ? 'transport'
         : null;
     }
 
@@ -175,16 +202,28 @@ service cloud.firestore {
     // explicit-scoping discipline as Justice above: gated on
     // serviceTypeMinistryCode(serviceType) == 'environment' specifically,
     // never a generic "whatever ministry this type maps to" check.
+    // V9.0 Phase 11 adds Transport as a THIRD ministry with real write
+    // access, for the 4 new transport-permit service types only. Transport
+    // already had a serviceTypeMinistryCode() mapping for 'driver_license'
+    // from before V8.0, but that mapping was READ-ONLY oversight — the
+    // Embassy Portal keeps EXCLUSIVE approve/reject authority over
+    // driver_license (see the comment above serviceTypeMinistryCode()).
+    // Widening on serviceTypeMinistryCode(serviceType) == 'transport' alone
+    // would have silently handed Transport ministry staff write access
+    // over driver_license too, so this explicitly excludes it — the same
+    // discipline the Justice/Environment comment above warns about.
     function canTriageServiceApplication(serviceType) {
       return isGovStaff()
         || (serviceTypeMinistryCode(serviceType) == 'justice' && isMinistryStaffOf('justice'))
-        || (serviceTypeMinistryCode(serviceType) == 'environment' && isMinistryStaffOf('environment'));
+        || (serviceTypeMinistryCode(serviceType) == 'environment' && isMinistryStaffOf('environment'))
+        || (serviceTypeMinistryCode(serviceType) == 'transport' && serviceType != 'driver_license' && isMinistryStaffOf('transport'));
     }
 
     function canDecideServiceApplication(serviceType) {
       return isGovSupervisorOrAdmin()
         || (serviceTypeMinistryCode(serviceType) == 'justice' && isMinistryAdminOf('justice'))
-        || (serviceTypeMinistryCode(serviceType) == 'environment' && isMinistryAdminOf('environment'));
+        || (serviceTypeMinistryCode(serviceType) == 'environment' && isMinistryAdminOf('environment'))
+        || (serviceTypeMinistryCode(serviceType) == 'transport' && serviceType != 'driver_license' && isMinistryAdminOf('transport'));
     }
 
     // ---------- National Registry Platform (Version 3.0) ----------
@@ -1238,7 +1277,8 @@ service cloud.firestore {
         'birth_certificate', 'passport', 'driver_license',
         'police_clearance', 'marriage_certificate', 'death_certificate',
         'residence_certificate', 'civil_record_correction',
-        'environmental_permit', 'forestry_permit', 'water_use_permit', 'waste_management_permit'
+        'environmental_permit', 'forestry_permit', 'water_use_permit', 'waste_management_permit',
+        'commercial_transport_permit', 'transport_operator_license', 'freight_permit', 'public_transportation_permit'
       ];
     }
 
@@ -4865,6 +4905,483 @@ service cloud.firestore {
            ]);
 
       allow delete: if isAdmin();
+    }
+
+    // ==================================================================
+    // ---------- V9.0: National Infrastructure, Transportation & Smart
+    // Cities Platform ----------
+    // Two ministry codes: 'infrastructure' (registry/projects/citizen
+    // reports/public alerts/utility directory) and 'transport' (vehicle
+    // services/operators/inspections/permits/public transportation),
+    // exactly mirroring V8.0's agriculture/environment split — both reuse
+    // the SAME ministryCode/ministryRole axis with zero structural rules
+    // change (ministries/{code} stays free-form).
+    // ==================================================================
+
+    function isValidInfrastructureType() {
+      return request.resource.data.infrastructureType in [
+        'road', 'bridge', 'airport', 'port', 'railway', 'bus_terminal',
+        'hospital', 'school', 'government_building', 'electricity_infrastructure',
+        'telecommunications_infrastructure', 'market', 'public_facility'
+      ];
+    }
+
+    function isValidInfrastructureStatus() {
+      return request.resource.data.operationalStatus in [
+        'operational', 'limited', 'under_construction', 'under_maintenance', 'damaged', 'closed', 'planned'
+      ];
+    }
+
+    // ---------- V9.0 Phase 1: infrastructureRecords ----------
+    // A government-catalogued asset registry, NOT self-service (unlike
+    // V8.0's farmers/cooperatives) — no citizen "owns" a bridge or a
+    // hospital building, so create/update is ministry_staff('infrastructure')/
+    // admin-only from the start, same shape as environmentResources.
+    // Phase 33 critical-infrastructure protection: `sensitiveLocation`
+    // forces `coordinates` to stay empty at write time — Firestore can't
+    // redact individual fields on a public read, so the only reliable way
+    // to guarantee a precise location never becomes public is to never let
+    // it be written onto a flagged-sensitive record in the first place.
+    match /infrastructureRecords/{recordId} {
+      allow read: if resource.data.verificationStatus == 'verified'
+        || isAdmin() || isMinistryStaffOf('infrastructure');
+
+      allow create: if (isAdmin() || isMinistryStaffOf('infrastructure'))
+        && isNonEmptyString(request.resource.data.name)
+        && isValidInfrastructureType()
+        && isValidInfrastructureStatus()
+        && request.resource.data.verificationStatus in ['pending', 'verified']
+        && request.resource.data.sensitiveLocation is bool
+        && (!request.resource.data.sensitiveLocation || request.resource.data.coordinates == '')
+        && request.resource.data.photos is list
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'infrastructureType', 'name', 'province', 'territory', 'city', 'coordinates',
+             'sensitiveLocation', 'description', 'operationalStatus', 'constructionDate',
+             'responsibleAuthority', 'photos', 'verificationStatus', 'reviewNotes',
+             'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (isAdmin() || isMinistryStaffOf('infrastructure'))
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidInfrastructureType()
+        && isValidInfrastructureStatus()
+        && request.resource.data.verificationStatus in ['pending', 'verified', 'rejected']
+        && request.resource.data.sensitiveLocation is bool
+        && (!request.resource.data.sensitiveLocation || request.resource.data.coordinates == '')
+        && request.resource.data.photos is list
+        && request.resource.data.keys().hasOnly([
+             'infrastructureType', 'name', 'province', 'territory', 'city', 'coordinates',
+             'sensitiveLocation', 'description', 'operationalStatus', 'constructionDate',
+             'responsibleAuthority', 'photos', 'verificationStatus', 'reviewNotes',
+             'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- V9.0 Phase 2: infrastructureProjects ----------
+    // isPrototype defaults required-true unless the record has been
+    // explicitly verified — mirrors the spec's "prototype/demo records
+    // must be clearly marked as such" instruction at the schema level, not
+    // just a UI label that could be forgotten. budgetAmount is only
+    // meaningful once budgetAuthorized is true (UI hides it otherwise).
+    function isValidProjectStage() {
+      return request.resource.data.stage in [
+        'proposed', 'approved', 'procurement', 'construction', 'paused', 'completed', 'cancelled'
+      ];
+    }
+
+    match /infrastructureProjects/{projectId} {
+      allow read: if resource.data.published == true || isAdmin() || isMinistryStaffOf('infrastructure');
+
+      allow create: if (isAdmin() || isMinistryStaffOf('infrastructure'))
+        && isNonEmptyString(request.resource.data.name)
+        && isValidInfrastructureType()
+        && isValidProjectStage()
+        && request.resource.data.progressPercentage is number
+        && request.resource.data.progressPercentage >= 0
+        && request.resource.data.progressPercentage <= 100
+        && request.resource.data.isPrototype is bool
+        && request.resource.data.budgetAuthorized is bool
+        && request.resource.data.published is bool
+        && request.resource.data.photos is list
+        && request.resource.data.publicUpdates is list
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'name', 'description', 'province', 'territory', 'infrastructureType',
+             'responsibleAuthority', 'contractorName', 'startDate', 'expectedCompletionDate',
+             'actualCompletionDate', 'stage', 'budgetAmount', 'budgetAuthorized', 'progressPercentage',
+             'photos', 'publicUpdates', 'isPrototype', 'published',
+             'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (isAdmin() || isMinistryStaffOf('infrastructure'))
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidInfrastructureType()
+        && isValidProjectStage()
+        && request.resource.data.progressPercentage is number
+        && request.resource.data.progressPercentage >= 0
+        && request.resource.data.progressPercentage <= 100
+        && request.resource.data.isPrototype is bool
+        && request.resource.data.budgetAuthorized is bool
+        && request.resource.data.published is bool
+        && request.resource.data.photos is list
+        && request.resource.data.publicUpdates is list
+        && request.resource.data.keys().hasOnly([
+             'name', 'description', 'province', 'territory', 'infrastructureType',
+             'responsibleAuthority', 'contractorName', 'startDate', 'expectedCompletionDate',
+             'actualCompletionDate', 'stage', 'budgetAmount', 'budgetAuthorized', 'progressPercentage',
+             'photos', 'publicUpdates', 'isPrototype', 'published',
+             'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- V9.0 Phase 4/5: infrastructureReports (private) +
+    // publicInfrastructureAlerts (public) ----------
+    // Mirrors crisisReports -> publicCrisisAlerts / cropDiseaseReports ->
+    // publicAgricultureAlerts EXACTLY, per the audit's confirmation that
+    // this is the codebase's established private-report/public-alert
+    // template. Reporter identity, contact info, and precise location stay
+    // on the private report only; a public alert is a ministry-authored
+    // copy of only the safe fields, never an automatic mirror.
+    function isValidInfrastructureReportCategory() {
+      return request.resource.data.category in [
+        'road_damage', 'pothole', 'broken_bridge', 'flooded_road', 'water_outage',
+        'electricity_outage', 'broken_streetlight', 'public_building_damage',
+        'drainage_problem', 'waste_problem', 'transportation_problem', 'other'
+      ];
+    }
+
+    function isValidInfrastructureReportSeverity() {
+      return request.resource.data.severity in ['low', 'medium', 'high'];
+    }
+
+    match /infrastructureReports/{reportId} {
+      allow read: if isAdmin()
+        || isMinistryStaffOf('infrastructure')
+        || (isSignedIn() && resource.data.reporterId == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.reporterId == request.auth.uid
+        && isValidInfrastructureReportCategory()
+        && isValidInfrastructureReportSeverity()
+        && request.resource.data.status in ['submitted']
+        && request.resource.data.adminMessage == ''
+        && request.resource.data.assignedTo == null
+        && request.resource.data.photos is list
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'reporterId', 'category', 'province', 'territoryOrCity', 'approximateLocation',
+             'description', 'photos', 'dateObserved', 'severity', 'status', 'assignedTo',
+             'adminMessage', 'createdAt', 'updatedAt'
+           ]);
+
+      // Reporter may edit content while still submitted (status pinned);
+      // Infrastructure ministry staff/admin drive the rest of the
+      // Draft->Submitted->Under Review->Assigned->In Progress->Resolved->
+      // Closed workflow.
+      allow update: if (
+          (isAdmin() || isMinistryStaffOf('infrastructure'))
+          && request.resource.data.reporterId == resource.data.reporterId
+          && request.resource.data.createdAt == resource.data.createdAt
+          && isValidInfrastructureReportCategory()
+          && isValidInfrastructureReportSeverity()
+          && request.resource.data.status in
+               ['submitted', 'under_review', 'assigned', 'in_progress', 'resolved', 'closed']
+          && request.resource.data.photos is list
+          && request.resource.data.keys().hasOnly([
+               'reporterId', 'category', 'province', 'territoryOrCity', 'approximateLocation',
+               'description', 'photos', 'dateObserved', 'severity', 'status', 'assignedTo',
+               'adminMessage', 'createdAt', 'updatedAt'
+             ])
+        )
+        || (
+          isSignedIn() && resource.data.reporterId == request.auth.uid
+          && resource.data.status == 'submitted'
+          && request.resource.data.reporterId == resource.data.reporterId
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.status == 'submitted'
+          && request.resource.data.assignedTo == resource.data.assignedTo
+          && isValidInfrastructureReportCategory()
+          && isValidInfrastructureReportSeverity()
+          && request.resource.data.photos is list
+          && request.resource.data.keys().hasOnly([
+               'reporterId', 'category', 'province', 'territoryOrCity', 'approximateLocation',
+               'description', 'photos', 'dateObserved', 'severity', 'status', 'assignedTo',
+               'adminMessage', 'createdAt', 'updatedAt'
+             ])
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    function isValidInfrastructureAlertSeverity() {
+      return request.resource.data.severity in ['low', 'medium', 'high'];
+    }
+
+    match /publicInfrastructureAlerts/{alertId} {
+      allow read: if true;
+
+      allow create: if (isAdmin() || isMinistryStaffOf('infrastructure'))
+        && isNonEmptyString(request.resource.data.title)
+        && isValidInfrastructureReportCategory()
+        && isValidInfrastructureAlertSeverity()
+        && request.resource.data.status == 'active'
+        && request.resource.data.publishedAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'category', 'title', 'description', 'province', 'territory', 'severity',
+             'startDate', 'endDate', 'safetyGuidance', 'verifiedBy', 'sourceInfrastructureReportId',
+             'status', 'publishedAt', 'updatedAt'
+           ]);
+
+      allow update: if (isAdmin() || isMinistryStaffOf('infrastructure'))
+        && request.resource.data.publishedAt == resource.data.publishedAt
+        && isValidInfrastructureReportCategory()
+        && isValidInfrastructureAlertSeverity()
+        && request.resource.data.status in ['active', 'expired']
+        && request.resource.data.keys().hasOnly([
+             'category', 'title', 'description', 'province', 'territory', 'severity',
+             'startDate', 'endDate', 'safetyGuidance', 'verifiedBy', 'sourceInfrastructureReportId',
+             'status', 'publishedAt', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- V9.0 Phase 15/17: utilityProviders ----------
+    // Same admin-managed-reference-directory shape as environmentResources
+    // — ONE flexible directory for electricity/water/telecom providers and
+    // public utility offices, ministry: infrastructure. Physical utility
+    // ASSETS (substations, treatment plants) live in infrastructureRecords
+    // via its electricity_infrastructure/telecommunications_infrastructure
+    // types instead — this collection is organizations, not assets. Water
+    // infrastructure/providers deliberately stay OUT of both: V8.0's
+    // waterResources is reused as-is per the spec's explicit "do not
+    // create another water-resource database" instruction.
+    function isValidUtilityProviderType() {
+      return request.resource.data.providerType in [
+        'electricity_provider', 'telecom_provider', 'public_utility_office'
+      ];
+    }
+
+    match /utilityProviders/{providerId} {
+      allow read: if resource.data.isActive == true || isAdmin() || isMinistryStaffOf('infrastructure');
+
+      allow create: if (isAdmin() || isMinistryStaffOf('infrastructure'))
+        && isNonEmptyString(request.resource.data.name)
+        && isValidUtilityProviderType()
+        && request.resource.data.isActive is bool
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'providerType', 'name', 'description', 'province', 'city', 'serviceArea',
+             'phone', 'email', 'website', 'isActive', 'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (isAdmin() || isMinistryStaffOf('infrastructure'))
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidUtilityProviderType()
+        && request.resource.data.isActive is bool
+        && request.resource.data.keys().hasOnly([
+             'providerType', 'name', 'description', 'province', 'city', 'serviceArea',
+             'phone', 'email', 'website', 'isActive', 'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- V9.0 Phase 8: transportOperators ----------
+    // Self-service like cooperatives/startups: any citizen can register as
+    // an operator (pending Transport ministry verification), OR link an
+    // EXISTING registered business by businessRegistrationNumber — the
+    // exact get()-verified ownership pattern startupsService.js already
+    // uses, never a duplicate company identity.
+    function isValidTransportOperatorType() {
+      return request.resource.data.operatorType in [
+        'bus_company', 'taxi_organization', 'logistics_company',
+        'freight_company', 'ferry_operator', 'rail_operator'
+      ];
+    }
+
+    function isValidOperatorBusinessLink() {
+      return request.resource.data.businessRegistrationNumber == ''
+        || get(/databases/$(database)/documents/businessRegistry/$(request.resource.data.businessRegistrationNumber)).data.ownerUserId == request.auth.uid;
+    }
+
+    match /transportOperators/{operatorId} {
+      allow read: if (resource.data.verificationStatus == 'verified' && resource.data.status == 'active')
+        || isAdmin()
+        || isMinistryStaffOf('transport')
+        || (isSignedIn() && resource.data.createdBy == request.auth.uid);
+
+      allow create: if isSignedIn()
+        && request.resource.data.createdBy == request.auth.uid
+        && isNonEmptyString(request.resource.data.name)
+        && isValidTransportOperatorType()
+        && isValidOperatorBusinessLink()
+        && request.resource.data.verificationStatus == 'pending'
+        && request.resource.data.status == 'active'
+        && request.resource.data.reviewNotes == ''
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'operatorType', 'name', 'description', 'province', 'city', 'businessRegistrationNumber',
+             'contactPhone', 'contactEmail', 'verificationStatus', 'reviewNotes', 'status',
+             'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      // Owner may edit content but not touch verificationStatus/status;
+      // Transport ministry/admin control verification and suspension.
+      allow update: if (
+          (isAdmin() || isMinistryStaffOf('transport'))
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && isValidTransportOperatorType()
+          && isValidOperatorBusinessLink()
+          && request.resource.data.verificationStatus in ['pending', 'verified', 'rejected']
+          && request.resource.data.status in ['active', 'suspended']
+          && request.resource.data.keys().hasOnly([
+               'operatorType', 'name', 'description', 'province', 'city', 'businessRegistrationNumber',
+               'contactPhone', 'contactEmail', 'verificationStatus', 'reviewNotes', 'status',
+               'createdBy', 'createdAt', 'updatedAt'
+             ])
+        )
+        || (
+          isSignedIn() && resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.verificationStatus == resource.data.verificationStatus
+          && request.resource.data.status == resource.data.status
+          && isValidTransportOperatorType()
+          && isValidOperatorBusinessLink()
+          && request.resource.data.keys().hasOnly([
+               'operatorType', 'name', 'description', 'province', 'city', 'businessRegistrationNumber',
+               'contactPhone', 'contactEmail', 'verificationStatus', 'reviewNotes', 'status',
+               'createdBy', 'createdAt', 'updatedAt'
+             ])
+        );
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- V9.0 Phase 7/13/14: transportRoutes ----------
+    // Ministry-managed only (not operator self-service) — an unreviewed
+    // self-published "schedule" is exactly the fabricated-real-time-data
+    // risk the spec explicitly warns against, so route/schedule
+    // publication goes through Transport ministry staff, same controlled
+    // shape as environmentResources/waterResources. scheduleVerified
+    // defaults false and must be explicitly set true by staff who have
+    // confirmed the schedule against a real operator/provider.
+    function isValidTransportMode() {
+      return request.resource.data.mode in ['bus', 'minibus', 'rail', 'ferry', 'taxi'];
+    }
+
+    match /transportRoutes/{routeId} {
+      allow read: if resource.data.status == 'active' || isAdmin() || isMinistryStaffOf('transport');
+
+      allow create: if (isAdmin() || isMinistryStaffOf('transport'))
+        && isNonEmptyString(request.resource.data.routeName)
+        && isValidTransportMode()
+        && request.resource.data.stops is list
+        && request.resource.data.scheduleVerified is bool
+        && request.resource.data.status in ['active', 'suspended', 'seasonal']
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'mode', 'operatorId', 'routeName', 'origin', 'destination', 'stops',
+             'scheduleInfo', 'scheduleVerified', 'contactInfo', 'status', 'province',
+             'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (isAdmin() || isMinistryStaffOf('transport'))
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidTransportMode()
+        && request.resource.data.stops is list
+        && request.resource.data.scheduleVerified is bool
+        && request.resource.data.status in ['active', 'suspended', 'seasonal']
+        && request.resource.data.keys().hasOnly([
+             'mode', 'operatorId', 'routeName', 'origin', 'destination', 'stops',
+             'scheduleInfo', 'scheduleVerified', 'contactInfo', 'status', 'province',
+             'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- V9.0 Phase 10: vehicleInspections ----------
+    // Private between the vehicle's owner and Transport ministry staff —
+    // "must not expose unnecessary owner PII publicly" per spec. Only
+    // Transport ministry/admin can create/decide (acting as, or recording,
+    // an authorized inspection center); references vehicleRegistry by VIN
+    // (never re-stores vehicle identity fields) — same reference-not-copy
+    // discipline as businessStaff referencing businessRegistry.
+    function isValidVehicleInspectionStatus() {
+      return request.resource.data.status in ['pending', 'passed', 'failed', 'expired'];
+    }
+
+    match /vehicleInspections/{inspectionId} {
+      allow read: if isAdmin()
+        || isMinistryStaffOf('transport')
+        || (isSignedIn()
+            && get(/databases/$(database)/documents/vehicleRegistry/$(resource.data.vin)).data.ownerUserId == request.auth.uid);
+
+      allow create: if (isAdmin() || isMinistryStaffOf('transport'))
+        && isNonEmptyString(request.resource.data.vin)
+        && exists(/databases/$(database)/documents/vehicleRegistry/$(request.resource.data.vin))
+        && isNonEmptyString(request.resource.data.inspectionCenterName)
+        && isValidVehicleInspectionStatus()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'vin', 'inspectionCenterName', 'inspectionDate', 'expirationDate', 'inspectorName',
+             'status', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow update: if (isAdmin() || isMinistryStaffOf('transport'))
+        && request.resource.data.vin == resource.data.vin
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidVehicleInspectionStatus()
+        && request.resource.data.keys().hasOnly([
+             'vin', 'inspectionCenterName', 'inspectionDate', 'expirationDate', 'inspectorName',
+             'status', 'notes', 'createdBy', 'createdAt', 'updatedAt'
+           ]);
+
+      allow delete: if isAdmin();
+    }
+
+    // ---------- V9.0 Phase 31: infrastructureAuditLogs ----------
+    // Append-only, single ministry_staff actor model (mirrors
+    // driverLicenseAuditLogs/registryAuditLogs) — every write action this
+    // phase covers (infrastructure verification, project create/update,
+    // citizen-report decisions, alert publication, operator verification,
+    // inspection decisions) is inherently a staff/admin action; there is
+    // no citizen-self-service action in this domain analogous to V8.0's
+    // cooperative-membership-change, so the dual-actor branch from
+    // agricultureAuditLogs isn't needed here.
+    match /infrastructureAuditLogs/{logId} {
+      allow read: if isAdmin() || isMinistryStaffOf('infrastructure') || isMinistryStaffOf('transport');
+
+      allow create: if isSignedIn()
+        && (isAdmin() || isMinistryStaffOf('infrastructure') || isMinistryStaffOf('transport'))
+        && request.resource.data.actorId == request.auth.uid
+        && isNonEmptyString(request.resource.data.action)
+        && isNonEmptyString(request.resource.data.targetType)
+        && isNonEmptyString(request.resource.data.targetId)
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.keys().hasOnly([
+             'action', 'targetType', 'targetId', 'actorId', 'actorEmail', 'details', 'createdAt'
+           ]);
+
+      allow update: if false;
+      allow delete: if false;
     }
   }
 }

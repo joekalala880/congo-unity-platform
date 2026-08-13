@@ -49,6 +49,22 @@ export const SERVICE_TYPES = {
     label: "Waste-Management Permit Application",
     route: "waste-management-permit",
   },
+  commercial_transport_permit: {
+    label: "Commercial Transport Permit Application",
+    route: "commercial-transport-permit",
+  },
+  transport_operator_license: {
+    label: "Transport Operator License Application",
+    route: "transport-operator-license",
+  },
+  freight_permit: {
+    label: "Freight Permit Application",
+    route: "freight-permit",
+  },
+  public_transportation_permit: {
+    label: "Public Transportation Permit Application",
+    route: "public-transportation-permit",
+  },
 };
 
 // Mirrors serviceTypeMinistryCode() in firestore.rules exactly — client-
@@ -63,6 +79,9 @@ export function serviceTypeMinistryCode(serviceType) {
   }
   if (["environmental_permit", "forestry_permit", "water_use_permit", "waste_management_permit"].includes(serviceType)) {
     return "environment";
+  }
+  if (["commercial_transport_permit", "transport_operator_license", "freight_permit", "public_transportation_permit"].includes(serviceType)) {
+    return "transport";
   }
   return null;
 }
@@ -88,6 +107,15 @@ export const ENVIRONMENTAL_PERMIT_SERVICE_TYPES = [
   "forestry_permit",
   "water_use_permit",
   "waste_management_permit",
+];
+
+// V9.0 — same "one generic form" reuse, applied to the 4 Transport permit
+// types (TransportPermitApplication.jsx).
+export const TRANSPORT_PERMIT_SERVICE_TYPES = [
+  "commercial_transport_permit",
+  "transport_operator_license",
+  "freight_permit",
+  "public_transportation_permit",
 ];
 
 export const STATUS_LABELS = {
@@ -240,6 +268,14 @@ export const ENVIRONMENTAL_PERMIT_DOCUMENT_TYPES = [
   { value: "supporting_document", label: "Additional Supporting Document", required: false },
 ];
 
+// Transport permit document types — same shared-list reasoning as
+// ENVIRONMENTAL_PERMIT_DOCUMENT_TYPES above.
+export const TRANSPORT_PERMIT_DOCUMENT_TYPES = [
+  { value: "applicant_id", label: "Applicant Identification", required: true },
+  { value: "vehicle_or_fleet_document", label: "Vehicle/Fleet Document (if applicable)", required: false },
+  { value: "supporting_document", label: "Additional Supporting Document", required: false },
+];
+
 // Which document-type list applies to a given serviceType — lets the
 // generic list/detail pages (citizen and admin) render document labels
 // without hardcoding a single service's document set.
@@ -256,4 +292,8 @@ export const DOCUMENT_TYPES_BY_SERVICE = {
   forestry_permit: ENVIRONMENTAL_PERMIT_DOCUMENT_TYPES,
   water_use_permit: ENVIRONMENTAL_PERMIT_DOCUMENT_TYPES,
   waste_management_permit: ENVIRONMENTAL_PERMIT_DOCUMENT_TYPES,
+  commercial_transport_permit: TRANSPORT_PERMIT_DOCUMENT_TYPES,
+  transport_operator_license: TRANSPORT_PERMIT_DOCUMENT_TYPES,
+  freight_permit: TRANSPORT_PERMIT_DOCUMENT_TYPES,
+  public_transportation_permit: TRANSPORT_PERMIT_DOCUMENT_TYPES,
 };

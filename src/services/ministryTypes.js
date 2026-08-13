@@ -53,8 +53,11 @@ export const MINISTRY_SEED_LIST = [
   {
     code: "transport",
     name: "Ministry of Transport",
-    description: "Roads, licensing, and vehicle registration.",
-    serviceTypes: ["driver_license"],
+    description: "Roads, licensing, vehicle registration, and public transportation.",
+    serviceTypes: [
+      "driver_license", "commercial_transport_permit", "transport_operator_license",
+      "freight_permit", "public_transportation_permit",
+    ],
   },
   {
     code: "commerce",
@@ -73,5 +76,11 @@ export const MINISTRY_SEED_LIST = [
     name: "Ministry of Environment",
     description: "Conservation, forestry, water resources, and environmental permits.",
     serviceTypes: ["environmental_permit", "forestry_permit", "water_use_permit", "waste_management_permit"],
+  },
+  {
+    code: "infrastructure",
+    name: "Ministry of Infrastructure",
+    description: "National infrastructure registry, public works projects, and utilities.",
+    serviceTypes: [],
   },
 ];
