@@ -422,7 +422,11 @@ service cloud.firestore {
         // else in this rule constrains them.
         && !('ministryCode' in request.resource.data)
         && !('ministryRole' in request.resource.data)
-        && !('registryRole' in request.resource.data);
+        && !('registryRole' in request.resource.data)
+        // V9.0 Phase 23: same self-assignment closure for provinceScope —
+        // a brand-new signup must not be able to stuff a province
+        // jurisdiction onto their own first-ever profile.
+        && !('provinceScope' in request.resource.data);
 
       // Admins may change anything (status, role, verification, etc).
       // Otherwise: the profile owner may edit their own contact/bio fields,
@@ -495,6 +499,30 @@ service cloud.firestore {
               && request.resource.data.ministryRole == null
             )
           )
+        )
+        // V9.0 Phase 23: Provincial staff assignment — a ministry_admin
+        // may assign/clear provinceScope for staff ALREADY in their own
+        // ministry, narrowing (or restoring) a staffer's authority from
+        // national to one province. Deliberately a SEPARATE, narrower
+        // branch from the ministryCode/ministryRole one above (only
+        // 'provinceScope' may change here — granting ministry membership
+        // itself still goes through that branch) so provincial reassignment
+        // can never be used as a side door to also change someone's
+        // ministry. Same self-assignment lockout: profileId !=
+        // request.auth.uid — a ministry_admin (whether national or
+        // themselves provincially scoped) can never touch their OWN
+        // provinceScope through this door, closing the self-escalation
+        // path a provincial ministry_admin could otherwise use to make
+        // themselves national. Only Super Admin (unrestricted branch
+        // above) can change a ministry_admin's own provinceScope.
+        || (
+          isMinistryAdmin()
+          && profileId != request.auth.uid
+          && request.resource.data.role == resource.data.role
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['provinceScope'])
+          && ('ministryCode' in resource.data) && resource.data.ministryCode == callerMinistryCode()
+          && resource.data.get('ministryRole', null) in ['ministry_staff', 'ministry_admin']
+          && (request.resource.data.provinceScope == null || isNonEmptyString(request.resource.data.provinceScope))
         );
 
       allow delete: if isAdmin();
@@ -1788,7 +1816,10 @@ service cloud.firestore {
       allow create: if isSignedIn()
         && request.resource.data.actorId == request.auth.uid
         && isNonEmptyString(request.resource.data.ministryCode)
-        && request.resource.data.type in ['ministry_created', 'staff_assigned', 'staff_removed']
+        && request.resource.data.type in [
+             'ministry_created', 'staff_assigned', 'staff_removed',
+             'provincial_scope_assigned', 'provincial_scope_removed'
+           ]
         && request.resource.data.createdAt is timestamp
         && request.resource.data.keys().hasOnly([
              'type', 'ministryCode', 'actorId', 'actorEmail', 'message', 'createdAt'
@@ -4944,10 +4975,15 @@ service cloud.firestore {
     // to guarantee a precise location never becomes public is to never let
     // it be written onto a flagged-sensitive record in the first place.
     match /infrastructureRecords/{recordId} {
+      // V9.0 Phase 23: province-scoped. A provincial Infrastructure officer
+      // (congoleseProfiles.provinceScope set) only sees/manages records in
+      // their own province; national staff (provinceScope null) and Admin
+      // are unaffected — isProvincialStaffOf() already encodes that "null
+      // scope = unrestricted within the ministry" rule.
       allow read: if resource.data.verificationStatus == 'verified'
-        || isAdmin() || isMinistryStaffOf('infrastructure');
+        || isAdmin() || isProvincialStaffOf('infrastructure', resource.data.province);
 
-      allow create: if (isAdmin() || isMinistryStaffOf('infrastructure'))
+      allow create: if (isAdmin() || isProvincialStaffOf('infrastructure', request.resource.data.province))
         && isNonEmptyString(request.resource.data.name)
         && isValidInfrastructureType()
         && isValidInfrastructureStatus()
@@ -4964,20 +5000,45 @@ service cloud.firestore {
              'createdBy', 'createdAt', 'updatedAt'
            ]);
 
-      allow update: if (isAdmin() || isMinistryStaffOf('infrastructure'))
-        && request.resource.data.createdAt == resource.data.createdAt
-        && isValidInfrastructureType()
-        && isValidInfrastructureStatus()
-        && request.resource.data.verificationStatus in ['pending', 'verified', 'rejected']
-        && request.resource.data.sensitiveLocation is bool
-        && (!request.resource.data.sensitiveLocation || request.resource.data.coordinates == '')
-        && request.resource.data.photos is list
-        && request.resource.data.keys().hasOnly([
-             'infrastructureType', 'name', 'province', 'territory', 'city', 'coordinates',
-             'sensitiveLocation', 'description', 'operationalStatus', 'constructionDate',
-             'responsibleAuthority', 'photos', 'verificationStatus', 'reviewNotes',
-             'createdBy', 'createdAt', 'updatedAt'
-           ]);
+      // Two branches: Admin is fully unrestricted (can even fix a
+      // miscategorized province); a provincial/national ministry staffer
+      // must additionally leave `province` unchanged — otherwise a
+      // provincial officer could "move" a record out of (or into) their
+      // own scope by editing the field, which isProvincialStaffOf() alone
+      // wouldn't catch since it only checks resource.data.province.
+      allow update: if (
+          isAdmin()
+          && request.resource.data.createdAt == resource.data.createdAt
+          && isValidInfrastructureType()
+          && isValidInfrastructureStatus()
+          && request.resource.data.verificationStatus in ['pending', 'verified', 'rejected']
+          && request.resource.data.sensitiveLocation is bool
+          && (!request.resource.data.sensitiveLocation || request.resource.data.coordinates == '')
+          && request.resource.data.photos is list
+          && request.resource.data.keys().hasOnly([
+               'infrastructureType', 'name', 'province', 'territory', 'city', 'coordinates',
+               'sensitiveLocation', 'description', 'operationalStatus', 'constructionDate',
+               'responsibleAuthority', 'photos', 'verificationStatus', 'reviewNotes',
+               'createdBy', 'createdAt', 'updatedAt'
+             ])
+        )
+        || (
+          isProvincialStaffOf('infrastructure', resource.data.province)
+          && request.resource.data.province == resource.data.province
+          && request.resource.data.createdAt == resource.data.createdAt
+          && isValidInfrastructureType()
+          && isValidInfrastructureStatus()
+          && request.resource.data.verificationStatus in ['pending', 'verified', 'rejected']
+          && request.resource.data.sensitiveLocation is bool
+          && (!request.resource.data.sensitiveLocation || request.resource.data.coordinates == '')
+          && request.resource.data.photos is list
+          && request.resource.data.keys().hasOnly([
+               'infrastructureType', 'name', 'province', 'territory', 'city', 'coordinates',
+               'sensitiveLocation', 'description', 'operationalStatus', 'constructionDate',
+               'responsibleAuthority', 'photos', 'verificationStatus', 'reviewNotes',
+               'createdBy', 'createdAt', 'updatedAt'
+             ])
+        );
 
       allow delete: if isAdmin();
     }
@@ -4995,9 +5056,10 @@ service cloud.firestore {
     }
 
     match /infrastructureProjects/{projectId} {
-      allow read: if resource.data.published == true || isAdmin() || isMinistryStaffOf('infrastructure');
+      // V9.0 Phase 23: province-scoped, same reasoning as infrastructureRecords.
+      allow read: if resource.data.published == true || isAdmin() || isProvincialStaffOf('infrastructure', resource.data.province);
 
-      allow create: if (isAdmin() || isMinistryStaffOf('infrastructure'))
+      allow create: if (isAdmin() || isProvincialStaffOf('infrastructure', request.resource.data.province))
         && isNonEmptyString(request.resource.data.name)
         && isValidInfrastructureType()
         && isValidProjectStage()
@@ -5019,25 +5081,49 @@ service cloud.firestore {
              'createdBy', 'createdAt', 'updatedAt'
            ]);
 
-      allow update: if (isAdmin() || isMinistryStaffOf('infrastructure'))
-        && request.resource.data.createdAt == resource.data.createdAt
-        && isValidInfrastructureType()
-        && isValidProjectStage()
-        && request.resource.data.progressPercentage is number
-        && request.resource.data.progressPercentage >= 0
-        && request.resource.data.progressPercentage <= 100
-        && request.resource.data.isPrototype is bool
-        && request.resource.data.budgetAuthorized is bool
-        && request.resource.data.published is bool
-        && request.resource.data.photos is list
-        && request.resource.data.publicUpdates is list
-        && request.resource.data.keys().hasOnly([
-             'name', 'description', 'province', 'territory', 'infrastructureType',
-             'responsibleAuthority', 'contractorName', 'startDate', 'expectedCompletionDate',
-             'actualCompletionDate', 'stage', 'budgetAmount', 'budgetAuthorized', 'progressPercentage',
-             'photos', 'publicUpdates', 'isPrototype', 'published',
-             'createdBy', 'createdAt', 'updatedAt'
-           ]);
+      allow update: if (
+          isAdmin()
+          && request.resource.data.createdAt == resource.data.createdAt
+          && isValidInfrastructureType()
+          && isValidProjectStage()
+          && request.resource.data.progressPercentage is number
+          && request.resource.data.progressPercentage >= 0
+          && request.resource.data.progressPercentage <= 100
+          && request.resource.data.isPrototype is bool
+          && request.resource.data.budgetAuthorized is bool
+          && request.resource.data.published is bool
+          && request.resource.data.photos is list
+          && request.resource.data.publicUpdates is list
+          && request.resource.data.keys().hasOnly([
+               'name', 'description', 'province', 'territory', 'infrastructureType',
+               'responsibleAuthority', 'contractorName', 'startDate', 'expectedCompletionDate',
+               'actualCompletionDate', 'stage', 'budgetAmount', 'budgetAuthorized', 'progressPercentage',
+               'photos', 'publicUpdates', 'isPrototype', 'published',
+               'createdBy', 'createdAt', 'updatedAt'
+             ])
+        )
+        || (
+          isProvincialStaffOf('infrastructure', resource.data.province)
+          && request.resource.data.province == resource.data.province
+          && request.resource.data.createdAt == resource.data.createdAt
+          && isValidInfrastructureType()
+          && isValidProjectStage()
+          && request.resource.data.progressPercentage is number
+          && request.resource.data.progressPercentage >= 0
+          && request.resource.data.progressPercentage <= 100
+          && request.resource.data.isPrototype is bool
+          && request.resource.data.budgetAuthorized is bool
+          && request.resource.data.published is bool
+          && request.resource.data.photos is list
+          && request.resource.data.publicUpdates is list
+          && request.resource.data.keys().hasOnly([
+               'name', 'description', 'province', 'territory', 'infrastructureType',
+               'responsibleAuthority', 'contractorName', 'startDate', 'expectedCompletionDate',
+               'actualCompletionDate', 'stage', 'budgetAmount', 'budgetAuthorized', 'progressPercentage',
+               'photos', 'publicUpdates', 'isPrototype', 'published',
+               'createdBy', 'createdAt', 'updatedAt'
+             ])
+        );
 
       allow delete: if isAdmin();
     }
@@ -5063,8 +5149,12 @@ service cloud.firestore {
     }
 
     match /infrastructureReports/{reportId} {
+      // V9.0 Phase 23: a provincial officer only sees reports filed for
+      // their own province — private citizen data, so this also doubles
+      // as a privacy improvement (no reason a Kinshasa officer needs to
+      // browse a North Kivu citizen's private report).
       allow read: if isAdmin()
-        || isMinistryStaffOf('infrastructure')
+        || isProvincialStaffOf('infrastructure', resource.data.province)
         || (isSignedIn() && resource.data.reporterId == request.auth.uid);
 
       allow create: if isSignedIn()
@@ -5088,7 +5178,8 @@ service cloud.firestore {
       // Draft->Submitted->Under Review->Assigned->In Progress->Resolved->
       // Closed workflow.
       allow update: if (
-          (isAdmin() || isMinistryStaffOf('infrastructure'))
+          (isAdmin() || isProvincialStaffOf('infrastructure', resource.data.province))
+          && request.resource.data.province == resource.data.province
           && request.resource.data.reporterId == resource.data.reporterId
           && request.resource.data.createdAt == resource.data.createdAt
           && isValidInfrastructureReportCategory()
@@ -5127,9 +5218,15 @@ service cloud.firestore {
     }
 
     match /publicInfrastructureAlerts/{alertId} {
+      // Public read stays fully unrestricted regardless of province — this
+      // is a public safety broadcast, not an internal work queue.
       allow read: if true;
 
-      allow create: if (isAdmin() || isMinistryStaffOf('infrastructure'))
+      // V9.0 Phase 23: a provincial officer may only PUBLISH an alert for
+      // their own province; a national officer (provinceScope null) can
+      // still publish a cross-province alert (e.g. a multi-province
+      // drought) exactly as before.
+      allow create: if (isAdmin() || isProvincialStaffOf('infrastructure', request.resource.data.province))
         && isNonEmptyString(request.resource.data.title)
         && isValidInfrastructureReportCategory()
         && isValidInfrastructureAlertSeverity()
@@ -5142,7 +5239,8 @@ service cloud.firestore {
              'status', 'publishedAt', 'updatedAt'
            ]);
 
-      allow update: if (isAdmin() || isMinistryStaffOf('infrastructure'))
+      allow update: if (isAdmin() || isProvincialStaffOf('infrastructure', resource.data.province))
+        && request.resource.data.province == resource.data.province
         && request.resource.data.publishedAt == resource.data.publishedAt
         && isValidInfrastructureReportCategory()
         && isValidInfrastructureAlertSeverity()
@@ -5173,9 +5271,10 @@ service cloud.firestore {
     }
 
     match /utilityProviders/{providerId} {
-      allow read: if resource.data.isActive == true || isAdmin() || isMinistryStaffOf('infrastructure');
+      // V9.0 Phase 23: province-scoped, same reasoning as infrastructureRecords.
+      allow read: if resource.data.isActive == true || isAdmin() || isProvincialStaffOf('infrastructure', resource.data.province);
 
-      allow create: if (isAdmin() || isMinistryStaffOf('infrastructure'))
+      allow create: if (isAdmin() || isProvincialStaffOf('infrastructure', request.resource.data.province))
         && isNonEmptyString(request.resource.data.name)
         && isValidUtilityProviderType()
         && request.resource.data.isActive is bool
@@ -5186,14 +5285,27 @@ service cloud.firestore {
              'phone', 'email', 'website', 'isActive', 'createdBy', 'createdAt', 'updatedAt'
            ]);
 
-      allow update: if (isAdmin() || isMinistryStaffOf('infrastructure'))
-        && request.resource.data.createdAt == resource.data.createdAt
-        && isValidUtilityProviderType()
-        && request.resource.data.isActive is bool
-        && request.resource.data.keys().hasOnly([
-             'providerType', 'name', 'description', 'province', 'city', 'serviceArea',
-             'phone', 'email', 'website', 'isActive', 'createdBy', 'createdAt', 'updatedAt'
-           ]);
+      allow update: if (
+          isAdmin()
+          && request.resource.data.createdAt == resource.data.createdAt
+          && isValidUtilityProviderType()
+          && request.resource.data.isActive is bool
+          && request.resource.data.keys().hasOnly([
+               'providerType', 'name', 'description', 'province', 'city', 'serviceArea',
+               'phone', 'email', 'website', 'isActive', 'createdBy', 'createdAt', 'updatedAt'
+             ])
+        )
+        || (
+          isProvincialStaffOf('infrastructure', resource.data.province)
+          && request.resource.data.province == resource.data.province
+          && request.resource.data.createdAt == resource.data.createdAt
+          && isValidUtilityProviderType()
+          && request.resource.data.isActive is bool
+          && request.resource.data.keys().hasOnly([
+               'providerType', 'name', 'description', 'province', 'city', 'serviceArea',
+               'phone', 'email', 'website', 'isActive', 'createdBy', 'createdAt', 'updatedAt'
+             ])
+        );
 
       allow delete: if isAdmin();
     }
@@ -5217,9 +5329,12 @@ service cloud.firestore {
     }
 
     match /transportOperators/{operatorId} {
+      // V9.0 Phase 23: staff visibility into an unverified/non-public
+      // operator is province-scoped; the citizen-owner branch and the
+      // public verified/active branch are untouched.
       allow read: if (resource.data.verificationStatus == 'verified' && resource.data.status == 'active')
         || isAdmin()
-        || isMinistryStaffOf('transport')
+        || isProvincialStaffOf('transport', resource.data.province)
         || (isSignedIn() && resource.data.createdBy == request.auth.uid);
 
       allow create: if isSignedIn()
@@ -5239,9 +5354,26 @@ service cloud.firestore {
            ]);
 
       // Owner may edit content but not touch verificationStatus/status;
-      // Transport ministry/admin control verification and suspension.
+      // Transport ministry/admin control verification and suspension,
+      // province-scoped for a provincial officer (V9.0 Phase 23) — Admin
+      // stays fully unrestricted (can reassign a miscategorized province).
       allow update: if (
-          (isAdmin() || isMinistryStaffOf('transport'))
+          isAdmin()
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && isValidTransportOperatorType()
+          && isValidOperatorBusinessLink()
+          && request.resource.data.verificationStatus in ['pending', 'verified', 'rejected']
+          && request.resource.data.status in ['active', 'suspended']
+          && request.resource.data.keys().hasOnly([
+               'operatorType', 'name', 'description', 'province', 'city', 'businessRegistrationNumber',
+               'contactPhone', 'contactEmail', 'verificationStatus', 'reviewNotes', 'status',
+               'createdBy', 'createdAt', 'updatedAt'
+             ])
+        )
+        || (
+          isProvincialStaffOf('transport', resource.data.province)
+          && request.resource.data.province == resource.data.province
           && request.resource.data.createdBy == resource.data.createdBy
           && request.resource.data.createdAt == resource.data.createdAt
           && isValidTransportOperatorType()
