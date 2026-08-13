@@ -201,6 +201,7 @@ function Navbar() {
               Notifications
               {unreadCount > 0 && <span className="navbar-notif-badge">{unreadCount > 99 ? "99+" : unreadCount}</span>}
             </Link>
+            <Link to="/assistant" onClick={closeMenu}>Assistant</Link>
             <Link to="/dashboard" onClick={closeMenu}>Dashboard</Link>
             <button className="navbar-logout" onClick={handleLogout}>
               Logout

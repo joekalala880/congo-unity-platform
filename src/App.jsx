@@ -137,6 +137,7 @@ import Scholarships from "./pages/Scholarships";
 import CreateScholarship from "./pages/CreateScholarship";
 
 import DirectMessages from "./pages/DirectMessages";
+import AIAssistant from "./pages/AIAssistant";
 import CongoMap from "./pages/CongoMap";
 import Languages from "./pages/Languages";
 import Notifications from "./pages/Notifications";
@@ -742,6 +743,14 @@ function App() {
           element={
             <ProtectedRoute>
               <DirectMessages />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/assistant"
+          element={
+            <ProtectedRoute>
+              <AIAssistant />
             </ProtectedRoute>
           }
         />
