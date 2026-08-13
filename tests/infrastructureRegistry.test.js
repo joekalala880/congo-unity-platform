@@ -176,6 +176,15 @@ describe("infrastructureRecords — ministry-managed registry, not self-service"
       updateDoc(doc(superAdminDb(), "infrastructureRecords", "rec-8"), { verificationStatus: "verified", reviewNotes: "", updatedAt: serverTimestamp() })
     );
   });
+
+  it("an Infrastructure ministry_admin (not just ministry_staff) can also verify a record", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), "infrastructureRecords", "rec-9"), infraRecordPayload());
+    });
+    await assertSucceeds(
+      updateDoc(doc(infraAdminDb(), "infrastructureRecords", "rec-9"), { verificationStatus: "verified", reviewNotes: "", updatedAt: serverTimestamp() })
+    );
+  });
 });
 
 function projectPayload(overrides = {}) {

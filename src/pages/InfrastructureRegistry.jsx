@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+import { DRC_PROVINCES } from "../services/drcProvinces";
 import { listPublicInfrastructureRecords } from "../services/infrastructureRecordsService";
 import { listActiveInfrastructureAlerts } from "../services/infrastructureAlertsService";
 import {
@@ -72,6 +73,15 @@ function InfrastructureRegistry() {
       <div className="register-header">
         <h1>National Infrastructure Registry</h1>
         <p>Explore roads, bridges, airports, ports, hospitals, schools, and public facilities across the DRC.</p>
+      </div>
+
+      <div className="card">
+        <h3>Browse by Province (Smart City Overview)</h3>
+        <div className="admcrisis-row-actions">
+          {DRC_PROVINCES.map((p) => (
+            <Link key={p} to={`/smart-city/${encodeURIComponent(p)}`}><button type="button">{p}</button></Link>
+          ))}
+        </div>
       </div>
 
       {alerts.length > 0 && (

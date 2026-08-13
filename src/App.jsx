@@ -38,6 +38,7 @@ import MyTransportOperator from "./pages/MyTransportOperator";
 import AdminTransportPortal from "./pages/AdminTransportPortal";
 import InfrastructureMinistryDashboard from "./pages/InfrastructureMinistryDashboard";
 import TransportMinistryDashboard from "./pages/TransportMinistryDashboard";
+import SmartCityPage from "./pages/SmartCityPage";
 import JusticeMinistryDashboard from "./pages/JusticeMinistryDashboard";
 import LegalAidDirectory from "./pages/LegalAidDirectory";
 import MyLegalAidListings from "./pages/MyLegalAidListings";
@@ -688,6 +689,7 @@ function App() {
         <Route path="/admin/transport" element={<ProtectedRoute><AdminTransportPortal /></ProtectedRoute>} />
         <Route path="/admin/infrastructure/dashboard" element={<ProtectedMinistryStaff><InfrastructureMinistryDashboard /></ProtectedMinistryStaff>} />
         <Route path="/admin/transport/dashboard" element={<ProtectedMinistryStaff><TransportMinistryDashboard /></ProtectedMinistryStaff>} />
+        <Route path="/smart-city/:provinceName" element={<SmartCityPage />} />
         <Route path="/agriculture/province/:provinceName" element={<AgricultureProvincePage />} />
         <Route path="/agriculture/search" element={<AgricultureSearch />} />
         <Route
