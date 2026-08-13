@@ -13,6 +13,22 @@ function formatDate(value) {
   return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
+function nextAction(status) {
+  switch (status) {
+    case "draft":
+      return "Continue application";
+    case "more_information_required":
+      return "Response required";
+    case "approved":
+      return "View in wallet";
+    case "submitted":
+    case "under_review":
+      return "Awaiting review";
+    default:
+      return null;
+  }
+}
+
 function RowSkeleton() {
   return (
     <div className="govapp-row">
@@ -29,6 +45,8 @@ function GovernmentApplications() {
   const [error, setError] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
@@ -58,6 +76,9 @@ function GovernmentApplications() {
   const filtered = applications.filter((app) => {
     if (typeFilter !== "all" && app.serviceType !== typeFilter) return false;
     if (statusFilter !== "all" && app.status !== statusFilter) return false;
+    const updatedAt = app.updatedAt?.toDate?.() || (app.updatedAt ? new Date(app.updatedAt) : null);
+    if (fromDate && (!updatedAt || updatedAt < new Date(fromDate))) return false;
+    if (toDate && (!updatedAt || updatedAt > new Date(`${toDate}T23:59:59`))) return false;
     return true;
   });
 
@@ -91,6 +112,19 @@ function GovernmentApplications() {
               <option key={value} value={value}>{label}</option>
             ))}
           </select>
+
+          <input
+            type="date"
+            value={fromDate}
+            onChange={(e) => setFromDate(e.target.value)}
+            aria-label="Filter from date"
+          />
+          <input
+            type="date"
+            value={toDate}
+            onChange={(e) => setToDate(e.target.value)}
+            aria-label="Filter to date"
+          />
         </div>
       )}
 
@@ -121,6 +155,7 @@ function GovernmentApplications() {
               </div>
               <p className="govapp-row-meta">
                 {app.status === "draft" ? "Last saved" : "Submitted"} {formatDate(app.updatedAt)}
+                {nextAction(app.status) && <span className="govapp-next-action"> · {nextAction(app.status)}</span>}
               </p>
             </Link>
           ))}

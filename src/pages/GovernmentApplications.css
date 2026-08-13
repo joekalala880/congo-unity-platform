@@ -30,7 +30,8 @@
   margin: 0 auto 20px;
 }
 
-.govapp-filters select {
+.govapp-filters select,
+.govapp-filters input[type="date"] {
   background: #1b1b1b;
   border: 1px solid #333;
   color: white;
@@ -77,6 +78,11 @@
   color: #9a9a9a;
   font-size: 13px;
   margin: 6px 0 0;
+}
+
+.govapp-next-action {
+  color: #d9a441;
+  font-weight: bold;
 }
 
 .govapp-badge {

@@ -153,6 +153,24 @@ function GovernmentApplicationDetail() {
           </div>
         )}
 
+        {application.status === "draft" && (
+          <div className="govdet-info-request">
+            <p>This application is still a draft — it hasn't been submitted yet.</p>
+            <Link to={`/government/services/${serviceInfo?.route || ""}`}>
+              <button type="button">Continue Application</button>
+            </Link>
+          </div>
+        )}
+
+        {application.status === "approved" && (
+          <div className="govdet-info-request">
+            <p>This application has been approved.</p>
+            <Link to="/government/wallet">
+              <button type="button">View in Document Wallet</button>
+            </Link>
+          </div>
+        )}
+
         <div className="govdet-docs">
           <h4>Supporting Documents</h4>
           {(application.supportingDocuments || []).length === 0 ? (
