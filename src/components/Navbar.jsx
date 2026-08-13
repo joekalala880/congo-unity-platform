@@ -7,6 +7,8 @@ import useUserRole from "../hooks/useUserRole";
 import useMinistryRole from "../hooks/useMinistryRole";
 import useRegistryRole from "../hooks/useRegistryRole";
 import useNotifications from "../hooks/useNotifications";
+import { useLanguage } from "../i18n/useLanguage";
+import LanguageSwitcher from "./LanguageSwitcher";
 
 function NavGroup({ label, id, openGroup, setOpenGroup, children }) {
   const isOpen = openGroup === id;
@@ -51,6 +53,7 @@ function Navbar() {
   // of which specific registry they staff.
   const { isAnyRegistryStaff, isRegistryAdmin } = useRegistryRole();
   const { unreadCount } = useNotifications();
+  const { t } = useLanguage();
   const [menuOpen, setMenuOpen] = useState(false);
   const [openGroup, setOpenGroup] = useState(null);
   const navRef = useRef(null);
@@ -98,9 +101,9 @@ function Navbar() {
       </button>
 
       <div className={`nav-links${menuOpen ? " open" : ""}`}>
-        <Link to="/" onClick={closeMenu}>Home</Link>
+        <Link to="/" onClick={closeMenu}>{t("nav_home")}</Link>
 
-        <NavGroup label="Community" id="community" openGroup={openGroup} setOpenGroup={setOpenGroup}>
+        <NavGroup label={t("nav_community")} id="community" openGroup={openGroup} setOpenGroup={setOpenGroup}>
           <Link to="/feed" onClick={closeMenu}>Community Feed</Link>
           <Link to="/directory" onClick={closeMenu}>Directory</Link>
           <Link to="/jobs" onClick={closeMenu}>Jobs</Link>
@@ -145,7 +148,7 @@ function Navbar() {
           {user && <Link to="/teacher-portal" onClick={closeMenu}>Teacher Portal</Link>}
         </NavGroup>
 
-        <NavGroup label="Government Services" id="government" openGroup={openGroup} setOpenGroup={setOpenGroup}>
+        <NavGroup label={t("nav_government_services")} id="government" openGroup={openGroup} setOpenGroup={setOpenGroup}>
           {user && <Link to="/government/dashboard" onClick={closeMenu}>My Dashboard</Link>}
           <Link to="/government/services" onClick={closeMenu}>Request a Service</Link>
           {user && <Link to="/government/applications" onClick={closeMenu}>My Applications</Link>}
@@ -161,7 +164,7 @@ function Navbar() {
           <Link to="/environment/water-resources" onClick={closeMenu}>Water Resources</Link>
         </NavGroup>
 
-        <NavGroup label="Infrastructure & Transport" id="infrastructure" openGroup={openGroup} setOpenGroup={setOpenGroup}>
+        <NavGroup label={t("nav_infrastructure")} id="infrastructure" openGroup={openGroup} setOpenGroup={setOpenGroup}>
           <Link to="/infrastructure" onClick={closeMenu}>Infrastructure Registry</Link>
           <Link to="/infrastructure/projects" onClick={closeMenu}>Infrastructure Projects</Link>
           {user && <Link to="/infrastructure/report" onClick={closeMenu}>Report an Infrastructure Issue</Link>}
@@ -171,7 +174,7 @@ function Navbar() {
         </NavGroup>
 
         {user && (
-          <NavGroup label="Digital Identity" id="identity" openGroup={openGroup} setOpenGroup={setOpenGroup}>
+          <NavGroup label={t("nav_digital_identity")} id="identity" openGroup={openGroup} setOpenGroup={setOpenGroup}>
             <Link to="/identity" onClick={closeMenu}>Identity Dashboard</Link>
             <Link to="/profile" onClick={closeMenu}>My Profile</Link>
             <Link to="/identity/documents" onClick={closeMenu}>Identity Documents</Link>
@@ -180,7 +183,7 @@ function Navbar() {
         )}
 
         {isAdmin && (
-          <Link to="/admin" onClick={closeMenu}>Admin</Link>
+          <Link to="/admin" onClick={closeMenu}>{t("nav_admin")}</Link>
         )}
         {!isAdmin && (isEmbassyOfficer || isEmbassySupervisor) && (
           <Link to="/embassy" onClick={closeMenu}>Embassy Portal</Link>
@@ -198,21 +201,22 @@ function Navbar() {
         {user ? (
           <>
             <Link to="/notifications" onClick={closeMenu} className="navbar-notifications">
-              Notifications
+              {t("nav_notifications")}
               {unreadCount > 0 && <span className="navbar-notif-badge">{unreadCount > 99 ? "99+" : unreadCount}</span>}
             </Link>
-            <Link to="/assistant" onClick={closeMenu}>Assistant</Link>
-            <Link to="/dashboard" onClick={closeMenu}>Dashboard</Link>
+            <Link to="/assistant" onClick={closeMenu}>{t("nav_assistant")}</Link>
+            <Link to="/dashboard" onClick={closeMenu}>{t("nav_dashboard")}</Link>
             <button className="navbar-logout" onClick={handleLogout}>
-              Logout
+              {t("nav_logout")}
             </button>
           </>
         ) : (
           <>
-            <Link to="/login" onClick={closeMenu}>Login</Link>
-            <Link to="/register" onClick={closeMenu}>Register</Link>
+            <Link to="/login" onClick={closeMenu}>{t("nav_login")}</Link>
+            <Link to="/register" onClick={closeMenu}>{t("nav_register")}</Link>
           </>
         )}
+        <LanguageSwitcher />
       </div>
     </nav>
   );

@@ -1,6 +1,7 @@
 import "./App.css";
 import { useEffect, useState } from "react";
 import { BrowserRouter, Routes, Route, Link, Navigate } from "react-router-dom";
+import { LanguageProvider } from "./i18n/LanguageContext";
 import { collection, getDocs } from "firebase/firestore";
 import { db } from "./firebase";
 
@@ -503,6 +504,7 @@ useEffect(() => {
 
 function App() {
   return (
+    <LanguageProvider>
     <BrowserRouter>
       <Navbar />
       <Routes>
@@ -1393,6 +1395,7 @@ function App() {
         />
       </Routes>
     </BrowserRouter>
+    </LanguageProvider>
   );
 }
 
