@@ -47,13 +47,19 @@
   padding-bottom: 0.75rem;
 }
 
-.dm-search input {
+.dm-search input,
+.dm-conversation-search {
   width: 100%;
   padding: 0.5rem 0.75rem;
   border-radius: 8px;
   border: 1px solid #333;
   background: #0d0d0d;
   color: #fff;
+  box-sizing: border-box;
+}
+
+.dm-conversation-search {
+  margin: 0.5rem 0;
 }
 
 .dm-search-results {

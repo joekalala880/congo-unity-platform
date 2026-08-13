@@ -69,6 +69,7 @@ function DirectMessages() {
 
   const [showSearch, setShowSearch] = useState(false);
   const [search, setSearch] = useState("");
+  const [conversationSearch, setConversationSearch] = useState("");
 
   const [blockedByMe, setBlockedByMe] = useState(false);
   const [showReportForm, setShowReportForm] = useState(false);
@@ -317,6 +318,18 @@ function DirectMessages() {
       })
     : [];
 
+  // Filters the EXISTING conversation list by the other participant's
+  // name/email — separate from `search`/`searchResults` above, which
+  // starts a brand-new conversation with someone not yet messaged.
+  const filteredConversations = conversationSearch.trim()
+    ? conversations.filter((c) => {
+        const otherId = c.participants.find((p) => p !== user.uid);
+        const profile = profilesById[otherId];
+        const haystack = `${profileName(profile)} ${profile?.email || ""}`.toLowerCase();
+        return haystack.includes(conversationSearch.trim().toLowerCase());
+      })
+    : conversations;
+
   return (
     <section className="register-section">
       <div className="register-header">
@@ -360,6 +373,17 @@ function DirectMessages() {
 
           {conversationsError && <p className="register-form__error" role="alert">{conversationsError}</p>}
 
+          {!conversationsLoading && conversations.length > 0 && (
+            <input
+              type="text"
+              className="dm-conversation-search"
+              placeholder="Search conversations…"
+              value={conversationSearch}
+              onChange={(e) => setConversationSearch(e.target.value)}
+              aria-label="Search conversations"
+            />
+          )}
+
           <div className="dm-conversation-list">
             {conversationsLoading ? (
               <>
@@ -368,8 +392,10 @@ function DirectMessages() {
               </>
             ) : conversations.length === 0 ? (
               <p className="dm-empty">No conversations yet. Search for someone to start chatting.</p>
+            ) : filteredConversations.length === 0 ? (
+              <p className="dm-empty">No conversations match "{conversationSearch}".</p>
             ) : (
-              conversations.map((c) => {
+              filteredConversations.map((c) => {
                 const otherId = c.participants.find((p) => p !== user.uid);
                 const profile = profilesById[otherId];
                 const unread = c.unreadCount?.[user.uid] || 0;
