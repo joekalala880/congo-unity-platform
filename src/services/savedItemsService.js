@@ -1,4 +1,4 @@
-import { collection, getDocs, query, where } from "firebase/firestore";
+import { collection, doc, getDocs, query, updateDoc, where } from "firebase/firestore";
 import { db } from "../firebase";
 
 const COLLECTION = "savedItems";
@@ -18,4 +18,11 @@ export async function listMySavedItems(email) {
     .map((d) => ({ id: d.id, ...d.data() }))
     .filter((item) => item.removed !== true)
     .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
+}
+
+// Soft-delete, same as the write pattern already used by every module
+// that creates these docs (Jobs, JobDetails, BusinessDetails, etc.) —
+// matches their `removed: true` shape rather than a hard delete.
+export async function removeSavedItem(id) {
+  await updateDoc(doc(db, COLLECTION, id), { removed: true });
 }
