@@ -12,10 +12,11 @@ import {
 import { auth, db } from "../firebase";
 import Avatar from "../components/Avatar";
 import VerificationBadge from "../components/identity/VerificationBadge";
+import useNotifications from "../hooks/useNotifications";
 import { fetchGalleryPage } from "../services/galleryService";
 import { computeProfileCompletion } from "../services/profileCompletion";
 import { listMyApplications } from "../services/serviceApplicationsService";
-import { STATUS_LABELS as APPLICATION_STATUS_LABELS } from "../services/serviceApplicationTypes";
+import { SERVICE_TYPES, STATUS_LABELS as APPLICATION_STATUS_LABELS } from "../services/serviceApplicationTypes";
 import { listMyLicenses } from "../services/driverLicensesService";
 import { listMyAppointments, upcomingAppointments } from "../services/appointmentsService";
 import { listMyApplications as listMyJobApplications } from "../services/jobApplicationsService";
@@ -23,8 +24,18 @@ import { APPLICATION_STATUS_LABELS as JOB_APPLICATION_STATUS_LABELS } from "../s
 import { listMyHostedEvents } from "../services/eventsService";
 import { listMyRsvps } from "../services/eventAttendeesService";
 import { listMyBusinesses, listApprovedBusinesses } from "../services/businessesService";
+import { listMySavedItems } from "../services/savedItemsService";
+import { listPublicCrisisAlerts } from "../services/crisisReportsService";
+import { listActiveAgricultureAlerts } from "../services/agricultureAlertsService";
+import { listActiveInfrastructureAlerts } from "../services/infrastructureAlertsService";
 import { resolveGalleryImage } from "./galleryLocalImages";
 import "./Dashboard.css";
+
+// Applications in these statuses need the applicant to do something (or
+// are actively being decided) — surfaced separately from the raw "active"
+// count so a citizen can tell "waiting on me" apart from "just pending".
+const APPLICATION_NEEDS_ATTENTION_STATUSES = ["more_information_required"];
+const EXPIRING_SOON_DAYS = 60;
 
 function toDate(value) {
   if (!value) return null;
@@ -79,6 +90,33 @@ function timeAgo(value) {
   return `${Math.floor(months / 12)}y ago`;
 }
 
+function computeExpiringDocuments(applications, licenses) {
+  const cutoff = Date.now() + EXPIRING_SOON_DAYS * 24 * 60 * 60 * 1000;
+  const items = [];
+  applications
+    .filter((a) => a.status === "approved" && a.issuedExpirationDate)
+    .forEach((a) => {
+      const expiry = new Date(a.issuedExpirationDate).getTime();
+      if (!Number.isNaN(expiry) && expiry <= cutoff) {
+        items.push({
+          id: a.id,
+          label: SERVICE_TYPES[a.serviceType]?.label || a.serviceType,
+          expiresAt: a.issuedExpirationDate,
+          route: "/government/wallet",
+        });
+      }
+    });
+  licenses
+    .filter((l) => l.status === "active" && l.expirationDate)
+    .forEach((l) => {
+      const expiry = new Date(l.expirationDate).getTime();
+      if (!Number.isNaN(expiry) && expiry <= cutoff) {
+        items.push({ id: l.id, label: "Driver's License", expiresAt: l.expirationDate, route: "/government/wallet" });
+      }
+    });
+  return items.sort((a, b) => new Date(a.expiresAt) - new Date(b.expiresAt));
+}
+
 function StatSkeleton() {
   return (
     <div className="db-skeleton db-skeleton-stat" role="status" aria-label="Loading" />
@@ -110,9 +148,6 @@ function Dashboard() {
   const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
   const [messagesLoading, setMessagesLoading] = useState(true);
 
-  const [unreadNotifications, setUnreadNotifications] = useState(0);
-  const [notificationsLoading, setNotificationsLoading] = useState(true);
-
   const [news, setNews] = useState([]);
   const [newsLoading, setNewsLoading] = useState(true);
 
@@ -137,9 +172,6 @@ function Dashboard() {
   const [personalActivity, setPersonalActivity] = useState([]);
   const [personalActivityLoading, setPersonalActivityLoading] = useState(true);
 
-  const [savedJobsCount, setSavedJobsCount] = useState(0);
-  const [savedJobsLoading, setSavedJobsLoading] = useState(true);
-
   const [jobApplications, setJobApplications] = useState([]);
   const [jobApplicationsLoading, setJobApplicationsLoading] = useState(true);
 
@@ -148,10 +180,21 @@ function Dashboard() {
   const [myEventsLoading, setMyEventsLoading] = useState(true);
 
   const [myBusinessesCount, setMyBusinessesCount] = useState(0);
-  const [savedBusinessesCount, setSavedBusinessesCount] = useState(0);
   const [featuredBusinesses, setFeaturedBusinesses] = useState([]);
   const [myBusinessesLoading, setMyBusinessesLoading] = useState(true);
   const [featuredBusinessesLoading, setFeaturedBusinessesLoading] = useState(true);
+
+  const [savedItems, setSavedItems] = useState([]);
+  const [savedItemsLoading, setSavedItemsLoading] = useState(true);
+
+  const [publicAlerts, setPublicAlerts] = useState([]);
+  const [publicAlertsLoading, setPublicAlertsLoading] = useState(true);
+
+  // Reused, not duplicated — same real-time listener Navbar.jsx and
+  // Notifications.jsx already use, per the V10.0 Phase 0 audit's finding
+  // that this page previously ran its own separate, non-real-time
+  // notifications fetch just to compute an unread count.
+  const { unreadCount: unreadNotifications } = useNotifications();
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
@@ -211,21 +254,6 @@ function Dashboard() {
         console.error("Failed to load messages count:", error);
       } finally {
         setMessagesLoading(false);
-      }
-    })();
-
-    (async () => {
-      setNotificationsLoading(true);
-      try {
-        const snapshot = await getDocs(
-          query(collection(db, "notifications"), where("to", "==", user.email))
-        );
-        const unread = snapshot.docs.filter((d) => !d.data().read).length;
-        setUnreadNotifications(unread);
-      } catch (error) {
-        console.error("Failed to load notifications:", error);
-      } finally {
-        setNotificationsLoading(false);
       }
     })();
 
@@ -373,18 +401,40 @@ function Dashboard() {
     })();
 
     (async () => {
-      setSavedJobsLoading(true);
+      setSavedItemsLoading(true);
       try {
-        const snapshot = await getDocs(
-          query(collection(db, "savedItems"), where("userEmail", "==", user.email))
-        );
-        const activeItems = snapshot.docs.filter((d) => d.data().removed !== true);
-        setSavedJobsCount(activeItems.filter((d) => d.data().type === "job").length);
-        setSavedBusinessesCount(activeItems.filter((d) => d.data().type === "business").length);
+        setSavedItems(await listMySavedItems(user.email));
       } catch (error) {
         console.error("Failed to load saved items:", error);
       } finally {
-        setSavedJobsLoading(false);
+        setSavedItemsLoading(false);
+      }
+    })();
+
+    (async () => {
+      // Merges the three existing "active public alert" reads this
+      // platform already has (Crisis, Agriculture, Infrastructure) into
+      // one small dashboard section — each is already scoped server-side
+      // (status=='active'/similar), not a new whole-collection read.
+      setPublicAlertsLoading(true);
+      try {
+        const [crisis, agriculture, infrastructure] = await Promise.all([
+          listPublicCrisisAlerts(),
+          listActiveAgricultureAlerts(),
+          listActiveInfrastructureAlerts(),
+        ]);
+        const merged = [
+          ...crisis.filter((a) => a.status === "verified").map((a) => ({ ...a, source: "Crisis Center", route: "/crisis" })),
+          ...agriculture.map((a) => ({ ...a, source: "Agriculture", route: "/agriculture/alerts" })),
+          ...infrastructure.map((a) => ({ ...a, source: "Infrastructure", route: "/infrastructure" })),
+        ]
+          .sort((a, b) => (b.publishedAt?.toMillis?.() || 0) - (a.publishedAt?.toMillis?.() || 0))
+          .slice(0, 5);
+        setPublicAlerts(merged);
+      } catch (error) {
+        console.error("Failed to load public alerts:", error);
+      } finally {
+        setPublicAlertsLoading(false);
       }
     })();
 
@@ -432,6 +482,16 @@ function Dashboard() {
   const followersCount = profile?.followers?.length || 0;
   const activeApplications = applications.filter((a) => !["approved", "rejected", "withdrawn"].includes(a.status));
   const mostRecentApplication = applications[0];
+  const applicationsNeedingAttention = applications.filter((a) =>
+    APPLICATION_NEEDS_ATTENTION_STATUSES.includes(a.status)
+  );
+
+  // Documents requiring renewal soon — computed from data this page
+  // already loaded (applications + licenses), no extra fetch. Mirrors the
+  // same "days until expiration" check DocumentWallet.jsx's expiring-
+  // passport reminder uses, generalized to every document with an
+  // expiration date instead of just the passport.
+  const expiringDocuments = computeExpiringDocuments(applications, licenses);
 
   return (
     <div className="db-page">
@@ -489,15 +549,11 @@ function Dashboard() {
             </Link>
           )}
 
-          {notificationsLoading ? (
-            <StatSkeleton />
-          ) : (
-            <Link to="/notifications" className="db-stat-card">
-              <p className="db-stat-label">Notifications</p>
-              <p className="db-stat-value">{unreadNotifications}</p>
-              <p className="db-stat-sub">Unread</p>
-            </Link>
-          )}
+          <Link to="/notifications" className="db-stat-card">
+            <p className="db-stat-label">Notifications</p>
+            <p className="db-stat-value">{unreadNotifications}</p>
+            <p className="db-stat-sub">Unread</p>
+          </Link>
 
           {profileLoading ? (
             <StatSkeleton />
@@ -560,13 +616,13 @@ function Dashboard() {
             </Link>
           )}
 
-          {savedJobsLoading ? (
+          {savedItemsLoading ? (
             <StatSkeleton />
           ) : (
             <Link to="/saved" className="db-stat-card">
-              <p className="db-stat-label">Saved Jobs</p>
-              <p className="db-stat-value">{savedJobsCount}</p>
-              <p className="db-stat-sub">View saved items</p>
+              <p className="db-stat-label">Saved Items</p>
+              <p className="db-stat-value">{savedItems.length}</p>
+              <p className="db-stat-sub">Jobs, businesses, grants &amp; more</p>
             </Link>
           )}
 
@@ -616,17 +672,56 @@ function Dashboard() {
             </Link>
           )}
 
-          {savedJobsLoading ? (
-            <StatSkeleton />
-          ) : (
-            <Link to="/saved" className="db-stat-card">
-              <p className="db-stat-label">Saved Businesses</p>
-              <p className="db-stat-value">{savedBusinessesCount}</p>
-              <p className="db-stat-sub">View saved items</p>
-            </Link>
-          )}
         </div>
       </section>
+
+      {(applicationsNeedingAttention.length > 0 || expiringDocuments.length > 0) && (
+        <section className="db-section">
+          <div className="db-section-head">
+            <h2>Needs Your Attention</h2>
+          </div>
+
+          <div className="db-list-card">
+            {applicationsNeedingAttention.map((application) => (
+              <Link to="/government/applications" className="db-list-item" key={`attention-${application.id}`}>
+                <div className="db-list-item-body">
+                  <h4>{SERVICE_TYPES[application.serviceType]?.label || application.serviceType}</h4>
+                  <p>More information required — respond to continue processing.</p>
+                </div>
+              </Link>
+            ))}
+
+            {expiringDocuments.map((doc) => (
+              <Link to={doc.route} className="db-list-item" key={`expiring-${doc.id}`}>
+                <div className="db-list-item-body">
+                  <h4>{doc.label}</h4>
+                  <p>Expires {formatDateOnly(doc.expiresAt)} — renew soon.</p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {!publicAlertsLoading && publicAlerts.length > 0 && (
+        <section className="db-section">
+          <div className="db-section-head">
+            <h2>Important Public Alerts</h2>
+          </div>
+
+          <div className="db-list-card">
+            {publicAlerts.map((alert) => (
+              <Link to={alert.route} className="db-list-item" key={`alert-${alert.source}-${alert.id}`}>
+                <div className="db-list-item-body">
+                  <h4>{alert.title}</h4>
+                  <p>{alert.description}</p>
+                  <span className="db-activity-meta">{alert.source}</span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="db-section">
         <div className="db-section-head">
