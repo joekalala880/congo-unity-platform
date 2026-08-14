@@ -107,6 +107,148 @@ following the same pattern as `api/cloudinary-sign.js`:
    for `api/cloudinary-sign.js` — no new secret needed, just a new function
    and a call to it from `/admin/users`' suspend/reactivate buttons.
 
+## Mobile app (Capacitor) — V11.0
+
+The iOS/Android apps are this same React/Vite web app wrapped by
+[Capacitor](https://capacitorjs.com/), not a separate codebase. Every page,
+service, and Firestore rule is shared with the web app — there is no second
+backend. Capacitor was chosen over a React Native rewrite specifically to
+reuse the ~150+ existing page components as-is; native plugin JS (camera,
+biometrics, push, secure storage, deep links, geolocation) bridges the gaps
+web APIs can't reach.
+
+### Local setup
+
+```bash
+npm install
+npm run build          # produces dist/, which Capacitor wraps
+npx cap sync            # copies dist/ + installed plugins into ios/ and android/
+```
+
+`npx cap sync` must be re-run after any `npm run build` whose output you want
+reflected in the native shells, and after adding/removing a Capacitor plugin.
+
+### Building for iOS / Android
+
+This repo's `ios/` and `android/` directories are the full, committed
+Capacitor-generated native projects. Opening and building them requires
+tooling this environment did not have installed and that this session could
+not verify:
+
+- **iOS**: full Xcode (not just Command Line Tools) + CocoaPods, then
+  `npx cap open ios` → build/run from Xcode, or `npx cap run ios`.
+- **Android**: Android Studio + the Android SDK, then `npx cap open android`
+  → build/run from Android Studio, or `npx cap run android`.
+
+Every V11.0 change was written, unit-tested (vitest), and browser-verified,
+but **no native iOS/Android build has actually been compiled or run** — see
+the final V11.0 report for exactly what that does and doesn't cover.
+
+### Environment configuration
+
+Set `VITE_APP_ORIGIN` in `.env` before building a native bundle — see
+`.env.example`. Native builds run inside a WebView whose own origin
+(`capacitor://localhost` / `https://localhost`) is **not** this app's real
+domain, so anything that builds an absolute URL (QR codes, shareable
+verification links) needs `VITE_APP_ORIGIN` explicitly, via
+`src/mobile/platform.js`'s `getAppOrigin()`. No production domain is
+hardcoded anywhere in this repo (there isn't a confirmed one yet) — if this
+is left unset, `getAppOrigin()` logs a console error and falls back to the
+WebView's own (broken, for this purpose) origin rather than silently baking
+in a guess.
+
+### Firebase configuration
+
+Uses the exact same `src/firebase.js` config and SDK calls as the web app —
+no separate mobile Firebase config, no `google-services.json` /
+`GoogleService-Info.plist` wiring was added, since this app only uses the
+Firebase **JS** SDK (Auth/Firestore/Storage) inside the WebView, not native
+Firebase SDKs. That also means there are no popup-based auth flows to break
+in a WebView (confirmed by audit) — everything goes through
+`signInWithEmailAndPassword` / `createUserWithEmailAndPassword` /
+`sendPasswordResetEmail`, all of which work identically inside a Capacitor
+WebView.
+
+### Deep links & App Links / Universal Links
+
+- `src/mobile/deepLinks.js` validates every incoming URL against a fixed
+  allowlist of real route patterns (jobs, scholarships, government
+  services, wallet, alerts, verification, etc.) before navigating — nothing
+  unrecognized is ever opened.
+- `android/app/src/main/AndroidManifest.xml` has an App Links
+  `<intent-filter android:autoVerify="true">` scaffold with
+  `android:host="REPLACE_WITH_PRODUCTION_DOMAIN"` — a deliberate placeholder,
+  since this repo has no confirmed production domain. Before shipping,
+  replace that host and publish a matching `/.well-known/assetlinks.json`
+  on that domain, or Android silently falls back to a disambiguation dialog
+  instead of opening the app.
+- iOS Universal Links (an equivalent `applinks:` associated domain entry +
+  a hosted `apple-app-site-association` file) were **not** added — same
+  blocker (no confirmed domain), and it requires an Apple Developer Team ID
+  this session doesn't have. Add it alongside the Android host once a real
+  domain and Apple team are available.
+
+### Push notifications
+
+`src/mobile/pushNotifications.js` requests permission, registers the device
+token with `@capacitor/push-notifications`, and saves it to the new
+`pushTokens` Firestore collection (self-service rules: a user can only
+read/write their own tokens). Tapping a notification routes through the same
+deep-link allowlist as `deepLinks.js`. No push actually gets **sent** from
+this codebase yet — there is no server-side trigger (Cloud Function) that
+reads `pushTokens` and calls FCM; that's the next piece needed to make push
+notifications functional end-to-end.
+
+### Offline strategy
+
+- `src/mobile/network.js` — `useNetworkStatus()` hook (Capacitor `Network`
+  plugin natively, `navigator.onLine` + online/offline events on web).
+- `src/components/mobile/OfflineBanner.jsx` — shows when offline, with a
+  "last synced" time.
+- `src/mobile/draftQueue.js` — a generic local action queue: enqueue a draft
+  while offline → sync when back online → per-draft retry on failure →
+  explicit `conflict` status (via `createConflictError()`) when a
+  registered handler detects the server record changed underneath it,
+  instead of silently overwriting it.
+- `src/mobile/offlineCache.js` — read-through cache for **public** directory
+  data only (e.g. Emergency Resources). Fetches fresh data when reachable
+  and refreshes the cache; falls back to the last cached list, clearly
+  labeled as cached with an age, when the fetch fails.
+
+None of this is wired into every page — it was applied to the
+highest-value, most clearly public/offline-safe surface (Emergency
+Resources) as a working reference implementation. Extending
+`loadDirectoryWithFallback()` to other public directories (hospitals,
+schools, legal aid, courts) is straightforward and listed as a V12
+recommendation.
+
+### Secure local storage
+
+`src/mobile/secureStorage.js` wraps `capacitor-secure-storage-plugin`
+(iOS Keychain / Android Keystore-encrypted SharedPreferences) on native.
+On web it falls back to `sessionStorage`, which is **not encrypted** — that
+fallback is documented in the module itself as suitable only for
+low-sensitivity, short-lived values, never credentials or documents.
+Firebase Auth's own token storage is unchanged (the Firebase JS SDK manages
+that internally); this module is for app-specific values like the
+biometric-lock-enabled flag.
+
+### Biometric app lock
+
+`src/mobile/biometrics.js` + `src/components/mobile/BiometricGate.jsx` gate
+**re-entry to an already-valid app session** with Face ID / Touch ID /
+Android biometrics, opt-in only, native platforms only. This is explicitly
+not a replacement for backend authorization — it has no ability to
+grant, extend, or deny access to any actual data; Firestore rules are the
+only real authorization boundary, unchanged by this feature.
+
+### Release process (not performed this session)
+
+Per this project's V11.0 scope, the following are deliberately **not**
+done: publishing to the App Store or Google Play, deploying Firestore
+rules, or any production release. See the V11.0 final report for the full
+list of what's left before either store submission is realistic.
+
 ## Expanding the ESLint configuration
 
 If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
