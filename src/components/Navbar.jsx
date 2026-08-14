@@ -184,8 +184,13 @@ function Navbar() {
           </NavGroup>
         )}
 
+        <Link to="/help" onClick={closeMenu}>Help</Link>
+
         {isAdmin && (
           <Link to="/admin" onClick={closeMenu}>{t("nav_admin")}</Link>
+        )}
+        {isAdmin && (
+          <Link to="/admin/support-tickets" onClick={closeMenu}>Support Tickets</Link>
         )}
         {!isAdmin && (isEmbassyOfficer || isEmbassySupervisor) && (
           <Link to="/embassy" onClick={closeMenu}>Embassy Portal</Link>
