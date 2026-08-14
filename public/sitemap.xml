@@ -13,7 +13,9 @@
 -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/about</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
   <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/jobs</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/scholarships</loc><changefreq>daily</changefreq><priority>0.7</priority></url>
   <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/businesses</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
   <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/news</loc><changefreq>daily</changefreq><priority>0.7</priority></url>
   <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/announcements</loc><changefreq>daily</changefreq><priority>0.6</priority></url>

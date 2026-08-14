@@ -338,16 +338,63 @@ useEffect(() => {
 
           <div className="hero-buttons">
             <Link to="/register">
-              <button>Join the Community</button>
+              <button>Create Account</button>
             </Link>
 
-            <Link to="/issues">
-              <button>View Issues</button>
+            <Link to="/login">
+              <button>Sign In</button>
             </Link>
 
-            <Link to="/directory">
-              <button>Find Citizens</button>
+            <Link to="/about">
+              <button>Learn More</button>
             </Link>
+          </div>
+        </div>
+      </section>
+
+      <section id="public-services" className="section">
+        <h2>Everything You Can Do Without an Account</h2>
+        <p>
+          Congo Unity connects citizens across the DRC and the diaspora to
+          national services, opportunities, and resources — no sign-in
+          required to browse.
+        </p>
+
+        <div className="cards">
+          <div className="card">
+            <h3>Government Services</h3>
+            <p>Browse the national services catalog and instructions for each one.</p>
+            <Link to="/government/services"><button>Explore Services</button></Link>
+          </div>
+
+          <div className="card">
+            <h3>Jobs & Businesses</h3>
+            <p>Find job postings and discover Congolese-owned businesses worldwide.</p>
+            <Link to="/jobs"><button>View Jobs</button></Link>
+          </div>
+
+          <div className="card">
+            <h3>Education & Health</h3>
+            <p>Find schools, hospitals, and healthcare resources near you.</p>
+            <Link to="/education"><button>Explore Education</button></Link>
+          </div>
+
+          <div className="card">
+            <h3>Agriculture & Infrastructure</h3>
+            <p>Track national infrastructure projects and agriculture programs.</p>
+            <Link to="/agriculture"><button>Explore Agriculture</button></Link>
+          </div>
+
+          <div className="card">
+            <h3>Legal Aid & Courts</h3>
+            <p>Find legal aid providers and court directory information.</p>
+            <Link to="/legal-aid"><button>Find Legal Aid</button></Link>
+          </div>
+
+          <div className="card">
+            <h3>Emergency & Crisis Resources</h3>
+            <p>Access emergency contacts, crisis alerts, and public safety resources.</p>
+            <Link to="/emergency-response"><button>View Resources</button></Link>
           </div>
         </div>
       </section>
@@ -413,10 +460,10 @@ useEffect(() => {
         </div>
 
         <div className="card">
-          <h3>Government Dashboard</h3>
+          <h3>Government Services Catalog</h3>
           <p>
-            View statistics, community trends, citizen reports, and national
-            insights to support better decision-making.
+            Browse every national government service and what you need to
+            apply, from civil documents to permits.
           </p>
         </div>
 
