@@ -3,9 +3,11 @@ import {
   collection,
   getDocs,
   doc,
+  query,
   updateDoc,
   arrayUnion,
   arrayRemove,
+  where,
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import Avatar from "../components/Avatar";
@@ -15,7 +17,11 @@ function FollowSystem() {
   const [profiles, setProfiles] = useState([]);
 
   const fetchProfiles = async () => {
-    const snapshot = await getDocs(collection(db, "congoleseProfiles"));
+    // V12.0 "Public Internet Launch" fix — public, unguarded page; see
+    // Directory.jsx for why this must be visibility-filtered.
+    const snapshot = await getDocs(
+      query(collection(db, "congoleseProfiles"), where("visibility", "==", "public"))
+    );
 
     const data = snapshot.docs.map((document) => ({
       id: document.id,

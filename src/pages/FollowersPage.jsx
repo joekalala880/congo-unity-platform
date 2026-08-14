@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs, query, where } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import Avatar from "../components/Avatar";
 
@@ -27,7 +27,14 @@ function FollowersPage() {
       }
       loadedForUid.current = user.uid;
 
-      const snapshot = await getDocs(collection(db, "congoleseProfiles"));
+      // V12.0 "Public Internet Launch" fix — an unfiltered read here
+      // returns every profile regardless of visibility to any signed-in
+      // caller (see Directory.jsx). This narrows to public profiles;
+      // followers whose own profile isn't public won't render here, an
+      // accepted trade-off for this non-completeness-critical page.
+      const snapshot = await getDocs(
+        query(collection(db, "congoleseProfiles"), where("visibility", "==", "public"))
+      );
 
       const profiles = snapshot.docs.map((document) => ({
         id: document.id,

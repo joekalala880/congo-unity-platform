@@ -6,7 +6,7 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import MobileInit from "./components/mobile/MobileInit";
 import OfflineBanner from "./components/mobile/OfflineBanner";
 import BiometricGate from "./components/mobile/BiometricGate";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs, limit, query, where } from "firebase/firestore";
 import { db } from "./firebase";
 
 import Register from "./pages/Register";
@@ -154,6 +154,7 @@ import ProtectedSupportStaff from "./components/ProtectedSupportStaff";
 import PrivacyPolicy from "./pages/PrivacyPolicy";
 import TermsOfUse from "./pages/TermsOfUse";
 import AIDisclosure from "./pages/AIDisclosure";
+import About from "./pages/About";
 import CongoMap from "./pages/CongoMap";
 import Languages from "./pages/Languages";
 import Notifications from "./pages/Notifications";
@@ -275,18 +276,40 @@ function Home() {
 
 useEffect(() => {
   const fetchHomeData = async () => {
-    const jobsSnap = await getDocs(collection(db, "jobs"));
-    const scholarshipsSnap = await getDocs(collection(db, "scholarships"));
-    const eventsSnap = await getDocs(collection(db, "events"));
-    const postsSnap = await getDocs(collection(db, "communityPosts"));
-    const membersSnap = await getDocs(collection(db, "congoleseProfiles"));
+    // V12.0 "Public Internet Launch" fix — these were previously
+    // unfiltered `collection()` reads with no `where` clause. Two
+    // distinct bugs: (1) jobs/events' read rules depend on a `status`
+    // field, and Firestore rejects an unfiltered list query against a
+    // rule like that outright ("Property status is undefined on
+    // object") rather than silently filtering — confirmed against the
+    // emulator with the current rules file, see tests/homePagePublicReads
+    // .test.js. (2) congoleseProfiles' visibility-based filtering is
+    // NOT safely enforced by Firestore for an unfiltered list query (its
+    // read rule ORs in caller-role checks alongside the per-document
+    // visibility check) — an unfiltered read actually returned every
+    // profile regardless of visibility, private ones included, which
+    // this app's homepage was silently doing to every anonymous visitor.
+    // Fixed by adding the same `where` filter each rule's public branch
+    // actually requires — same fix pattern as Legal Aid/Court Directory
+    // and the offline-cache work in prior releases. `Promise.allSettled`
+    // so one section's query failing doesn't blank out the rest.
+    const [jobsResult, scholarshipsResult, eventsResult, postsResult, membersResult] = await Promise.allSettled([
+      getDocs(query(collection(db, "jobs"), where("status", "==", "published"), limit(3))),
+      getDocs(query(collection(db, "scholarships"), limit(3))),
+      getDocs(query(collection(db, "events"), where("status", "==", "published"), limit(3))),
+      getDocs(query(collection(db, "communityPosts"), limit(3))),
+      getDocs(query(collection(db, "congoleseProfiles"), where("visibility", "==", "public"), limit(3))),
+    ]);
+
+    const docsOf = (result) =>
+      result.status === "fulfilled" ? result.value.docs.map((doc) => ({ id: doc.id, ...doc.data() })) : [];
 
     setHomeData({
-      jobs: jobsSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() })).slice(0, 3),
-      scholarships: scholarshipsSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() })).slice(0, 3),
-      events: eventsSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() })).slice(0, 3),
-      posts: postsSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() })).slice(0, 3),
-      members: membersSnap.docs.map((doc) => ({ id: doc.id, ...doc.data() })).slice(0, 3),
+      jobs: docsOf(jobsResult),
+      scholarships: docsOf(scholarshipsResult),
+      events: docsOf(eventsResult),
+      posts: docsOf(postsResult),
+      members: docsOf(membersResult),
     });
   };
 
@@ -812,7 +835,14 @@ function App() {
         <Route path="/osint" element={<OSINTCenter />} />
         <Route path="/take-action" element={<TakeAction />} />
         <Route path="/announcements" element={<Announcements />} />
-        <Route path="/create-announcement" element={<CreateAnnouncement />} />
+        <Route
+          path="/create-announcement"
+          element={
+            <ProtectedRoute>
+              <CreateAnnouncement />
+            </ProtectedRoute>
+          }
+        />
 
         <Route path="/emergency-alerts" element={<EmergencyAlerts />} />
         <Route path="/crisis-alerts" element={<CrisisAlerts />} />
@@ -1151,7 +1181,14 @@ function App() {
           }
         />
         <Route path="/scholarships" element={<Scholarships />} />
-        <Route path="/create-scholarship" element={<CreateScholarship />} />
+        <Route
+          path="/create-scholarship"
+          element={
+            <ProtectedRoute>
+              <CreateScholarship />
+            </ProtectedRoute>
+          }
+        />
 
         <Route path="/congo-map" element={<CongoMap />} />
         <Route path="/congo-gallery" element={<CongoGallery />} />
@@ -1159,6 +1196,7 @@ function App() {
         <Route path="/languages" element={<Languages />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/help" element={<HelpSupport />} />
+        <Route path="/about" element={<About />} />
         <Route path="/privacy" element={<PrivacyPolicy />} />
         <Route path="/terms" element={<TermsOfUse />} />
         <Route path="/ai-disclosure" element={<AIDisclosure />} />
@@ -1262,9 +1300,9 @@ function App() {
         <Route
           path="/admin/service-applications/:applicationId"
           element={
-            <ProtectedRoute>
+            <ProtectedGovStaff>
               <AdminServiceApplicationDetail />
-            </ProtectedRoute>
+            </ProtectedGovStaff>
           }
         />
         <Route
@@ -1426,7 +1464,14 @@ function App() {
           }
         />
 
-        <Route path="/government-dashboard" element={<GovernmentDashboard />} />
+        <Route
+          path="/government-dashboard"
+          element={
+            <ProtectedAdmin>
+              <GovernmentDashboard />
+            </ProtectedAdmin>
+          }
+        />
         <Route path="/user-management" element={<ProtectedRoute><UserManagement /></ProtectedRoute>} />
         <Route
           path="/admin-cms"
@@ -1436,7 +1481,14 @@ function App() {
             </ProtectedAdmin>
           }
         />
-        <Route path="/create-news" element={<CreateNews />} />
+        <Route
+          path="/create-news"
+          element={
+            <ProtectedRoute>
+              <CreateNews />
+            </ProtectedRoute>
+          }
+        />
         <Route path="/global-search" element={<GlobalSearch />} />
         <Route path="/jobs/:id" element={<JobDetails />} />
         <Route

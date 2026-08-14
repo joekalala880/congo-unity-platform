@@ -4,9 +4,11 @@ import {
   collection,
   getDocs,
   doc,
+  query,
   updateDoc,
   arrayUnion,
   arrayRemove,
+  where,
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import Avatar from "../components/Avatar";
@@ -18,7 +20,13 @@ function SearchUsers() {
   const [search, setSearch] = useState("");
 
   const fetchProfiles = async () => {
-    const snapshot = await getDocs(collection(db, "congoleseProfiles"));
+    // V12.0 "Public Internet Launch" fix — this route has no login
+    // requirement, so it must never let a caller enumerate profiles that
+    // opted out of public visibility. See Directory.jsx for the
+    // underlying Firestore behavior this works around.
+    const snapshot = await getDocs(
+      query(collection(db, "congoleseProfiles"), where("visibility", "==", "public"))
+    );
 
     const data = snapshot.docs.map((document) => ({
       id: document.id,

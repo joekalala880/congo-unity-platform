@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs, query, where } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import Avatar from "../components/Avatar";
 import VerificationBadge from "../components/identity/VerificationBadge";
@@ -11,7 +11,13 @@ function PublicProfile() {
 
   useEffect(() => {
     const fetchProfile = async () => {
-      const snapshot = await getDocs(collection(db, "congoleseProfiles"));
+      // V12.0 "Public Internet Launch" fix — a citizen who set their
+      // profile to non-public must not be viewable here just because
+      // someone knows/guesses their email. See Directory.jsx for the
+      // underlying Firestore behavior this works around.
+      const snapshot = await getDocs(
+        query(collection(db, "congoleseProfiles"), where("visibility", "==", "public"))
+      );
 
       const profiles = snapshot.docs.map((document) => ({
         id: document.id,

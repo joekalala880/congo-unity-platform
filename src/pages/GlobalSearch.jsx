@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs, query, where } from "firebase/firestore";
 import { db } from "../firebase";
 import { Link } from "react-router-dom";
 import { listPublishedJobs } from "../services/jobsService";
@@ -41,7 +41,11 @@ const CATEGORIES = [
 async function fetchCategory(key) {
   switch (key) {
     case "people":
-      return (await getDocs(collection(db, "congoleseProfiles"))).docs.map((d) => ({ id: d.id, ...d.data() }));
+      // V12.0 "Public Internet Launch" fix — public, unguarded page; see
+      // Directory.jsx for why this must be visibility-filtered.
+      return (
+        await getDocs(query(collection(db, "congoleseProfiles"), where("visibility", "==", "public")))
+      ).docs.map((d) => ({ id: d.id, ...d.data() }));
     case "jobs":
       return listPublishedJobs();
     case "scholarships":
