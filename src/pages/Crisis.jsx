@@ -150,7 +150,7 @@ function Crisis() {
           <div className="cards">
             {missingPersons.slice(0, 3).map((mp) => (
               <div className="card" key={mp.id}>
-                {mp.photoUrl && <img src={mp.photoUrl} alt={mp.name} className="crisiscenter-thumb" />}
+                {mp.photoUrl && <img loading="lazy" decoding="async" src={mp.photoUrl} alt={mp.name} className="crisiscenter-thumb" />}
                 <h3>{mp.name}</h3>
                 <p><strong>Last seen:</strong> {mp.lastSeenLocation}</p>
                 <Link to={`/crisis/missing-persons/${mp.id}`}><button type="button">View Case</button></Link>

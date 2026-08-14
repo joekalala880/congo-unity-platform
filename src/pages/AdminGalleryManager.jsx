@@ -260,7 +260,7 @@ function AdminGalleryManager() {
           <div className="gm-list">
             {visible.map((item) => (
               <div className="gm-row" key={item.slug}>
-                <img src={resolveGalleryImage(item)} alt="" className="gm-row-thumb" />
+                <img loading="lazy" decoding="async" src={resolveGalleryImage(item)} alt="" className="gm-row-thumb" />
 
                 <div className="gm-row-body">
                   <div className="gm-row-title">

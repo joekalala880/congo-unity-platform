@@ -182,7 +182,7 @@ function EventDetails() {
   return (
     <section className="register-section">
       <div className="card evdet-card">
-        {event.imageUrl && <img src={event.imageUrl} alt={event.title} className="evdet-image" />}
+        {event.imageUrl && <img loading="lazy" decoding="async" src={event.imageUrl} alt={event.title} className="evdet-image" />}
         {event.featured && <span className="events-featured-badge">Featured</span>}
 
         <h1>{event.title}</h1>

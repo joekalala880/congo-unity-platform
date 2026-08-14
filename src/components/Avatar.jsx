@@ -18,6 +18,8 @@ function Avatar({ src, alt = "Profile", className = "feed-profile-img" }) {
       src={failed || !src ? DEFAULT_AVATAR : src}
       alt={alt}
       className={className}
+      loading="lazy"
+      decoding="async"
       onError={() => setFailed(true)}
     />
   );

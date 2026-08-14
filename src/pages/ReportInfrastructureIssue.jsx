@@ -148,8 +148,8 @@ function ReportInfrastructureIssue() {
             <label className="crisisform-full">
               <span>Photo (optional)</span>
               <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => photo.selectFile(e.target.files[0])} />
-              {photo.previewUrl && <img src={photo.previewUrl} alt="Preview" className="createbiz-image-preview" />}
-              {existingPhotos.map((url) => <img key={url} src={url} alt="Uploaded" className="createbiz-image-preview" />)}
+              {photo.previewUrl && <img loading="lazy" decoding="async" src={photo.previewUrl} alt="Preview" className="createbiz-image-preview" />}
+              {existingPhotos.map((url) => <img loading="lazy" decoding="async" key={url} src={url} alt="Uploaded" className="createbiz-image-preview" />)}
               {photo.error && <p className="register-form__error" role="alert">{photo.error}</p>}
             </label>
 

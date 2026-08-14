@@ -272,10 +272,10 @@ function BusinessDetails() {
   return (
     <div className="register-section">
       <div className="card bizdet-card">
-        {business.coverImageUrl && <img src={business.coverImageUrl} alt="" className="bizdet-cover" />}
+        {business.coverImageUrl && <img loading="lazy" decoding="async" src={business.coverImageUrl} alt="" className="bizdet-cover" />}
 
         <div className="bizdet-header">
-          {business.logoUrl && <img src={business.logoUrl} alt={business.businessName} className="bizdet-logo" />}
+          {business.logoUrl && <img loading="lazy" decoding="async" src={business.logoUrl} alt={business.businessName} className="bizdet-logo" />}
           <div>
             <h1>{business.businessName}</h1>
             {business.featured && <span className="businesses-featured-badge">Featured</span>}

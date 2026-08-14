@@ -282,9 +282,9 @@ function EditEvent() {
 
         <label>
           <span>Event Image</span>
-          {event.imageUrl && !image.previewUrl && <img src={event.imageUrl} alt="Current" className="createevent-image-preview" />}
+          {event.imageUrl && !image.previewUrl && <img loading="lazy" decoding="async" src={event.imageUrl} alt="Current" className="createevent-image-preview" />}
           <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => image.selectFile(e.target.files[0])} />
-          {image.previewUrl && <img src={image.previewUrl} alt="Preview" className="createevent-image-preview" />}
+          {image.previewUrl && <img loading="lazy" decoding="async" src={image.previewUrl} alt="Preview" className="createevent-image-preview" />}
         </label>
 
         <div className="createevent-actions">

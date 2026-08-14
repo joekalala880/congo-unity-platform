@@ -165,7 +165,7 @@ function AdminCropDiseaseReview() {
                   </div>
                 </div>
                 <p>{r.description}</p>
-                {r.photoUrl && <img src={r.photoUrl} alt="Reported crop" className="createbiz-image-preview" />}
+                {r.photoUrl && <img loading="lazy" decoding="async" src={r.photoUrl} alt="Reported crop" className="createbiz-image-preview" />}
                 <input
                   type="text"
                   placeholder="Note to reporter (optional)"

@@ -165,7 +165,7 @@ function AdminInfrastructureReports() {
                   </div>
                 </div>
                 <p>{r.description}</p>
-                {r.photos?.map((url) => <img key={url} src={url} alt="Reported issue" className="createbiz-image-preview" />)}
+                {r.photos?.map((url) => <img loading="lazy" decoding="async" key={url} src={url} alt="Reported issue" className="createbiz-image-preview" />)}
                 <input
                   type="text"
                   placeholder="Note to reporter (optional)"

@@ -74,7 +74,7 @@ function Profile() {
       {profile && (
         <div className="id-card">
           <div className="id-card-top">
-            <img
+            <img loading="lazy" decoding="async"
               src={profile.profileImageUrl || DEFAULT_AVATAR}
               alt={`${profile.firstName} ${profile.lastName}`}
               className="profile-avatar"

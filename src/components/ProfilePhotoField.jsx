@@ -21,7 +21,7 @@ function ProfilePhotoField({
 
       <div className="profile-photo-field__body">
         {displayUrl ? (
-          <img
+          <img loading="lazy" decoding="async"
             src={displayUrl}
             alt="Profile preview"
             className="profile-photo-field__preview"

@@ -270,7 +270,7 @@ function CommunityFeed() {
               )}
 
               {post.imageUrl && (
-                <img
+                <img loading="lazy" decoding="async"
                   src={post.imageUrl}
                   alt="Community post"
                   className="post-image"

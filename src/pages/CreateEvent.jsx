@@ -216,7 +216,7 @@ function CreateEvent() {
         <label>
           <span>Event Image (optional)</span>
           <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => image.selectFile(e.target.files[0])} />
-          {image.previewUrl && <img src={image.previewUrl} alt="Preview" className="createevent-image-preview" />}
+          {image.previewUrl && <img loading="lazy" decoding="async" src={image.previewUrl} alt="Preview" className="createevent-image-preview" />}
           {image.error && <p className="register-form__error" role="alert">{image.error}</p>}
         </label>
 

@@ -381,7 +381,7 @@ function IdentityDocuments() {
               <p className="iddoc-file-hint">Leave empty to keep the currently uploaded file.</p>
             )}
 
-            {previewUrl && <img src={previewUrl} alt="Document preview" className="iddoc-preview" />}
+            {previewUrl && <img loading="lazy" decoding="async" src={previewUrl} alt="Document preview" className="iddoc-preview" />}
             {idDoc.file && !previewUrl && <p className="iddoc-file-hint">Selected: {idDoc.file.name}</p>}
 
             {idDoc.file && (

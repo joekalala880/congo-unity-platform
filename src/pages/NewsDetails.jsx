@@ -35,7 +35,7 @@ function NewsDetails() {
     <section className="register-section">
       <div className="card">
         {news.imageUrl && (
-          <img src={news.imageUrl} alt={news.title} className="post-image" />
+          <img loading="lazy" decoding="async" src={news.imageUrl} alt={news.title} className="post-image" />
         )}
 
         <h1>{news.title}</h1>

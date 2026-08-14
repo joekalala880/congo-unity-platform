@@ -61,7 +61,7 @@ function MissingPersonDetails() {
       </div>
 
       <div className="card">
-        {mpCase.photoUrl && <img src={mpCase.photoUrl} alt={mpCase.name} className="crisiscenter-thumb" />}
+        {mpCase.photoUrl && <img loading="lazy" decoding="async" src={mpCase.photoUrl} alt={mpCase.name} className="crisiscenter-thumb" />}
         {mpCase.approximateAge && <p><strong>Approximate Age:</strong> {mpCase.approximateAge}</p>}
         {mpCase.gender && <p><strong>Gender:</strong> {mpCase.gender}</p>}
         {mpCase.lastSeenDate && <p><strong>Last Seen Date:</strong> {mpCase.lastSeenDate}</p>}

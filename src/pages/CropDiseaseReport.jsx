@@ -142,7 +142,7 @@ function CropDiseaseReport() {
             <label className="crisisform-full">
               <span>Photo (optional)</span>
               <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => photo.selectFile(e.target.files[0])} />
-              {(photo.previewUrl || existingPhotoUrl) && <img src={photo.previewUrl || existingPhotoUrl} alt="Preview" className="createbiz-image-preview" />}
+              {(photo.previewUrl || existingPhotoUrl) && <img loading="lazy" decoding="async" src={photo.previewUrl || existingPhotoUrl} alt="Preview" className="createbiz-image-preview" />}
               {photo.error && <p className="register-form__error" role="alert">{photo.error}</p>}
             </label>
 

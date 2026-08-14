@@ -192,15 +192,15 @@ function EditBusiness() {
 
         <label className="createbiz-full">
           <span>Logo</span>
-          {business.logoUrl && !logo.previewUrl && <img src={business.logoUrl} alt="Current logo" className="createbiz-image-preview" />}
+          {business.logoUrl && !logo.previewUrl && <img loading="lazy" decoding="async" src={business.logoUrl} alt="Current logo" className="createbiz-image-preview" />}
           <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => logo.selectFile(e.target.files[0])} />
-          {logo.previewUrl && <img src={logo.previewUrl} alt="Logo preview" className="createbiz-image-preview" />}
+          {logo.previewUrl && <img loading="lazy" decoding="async" src={logo.previewUrl} alt="Logo preview" className="createbiz-image-preview" />}
         </label>
         <label className="createbiz-full">
           <span>Cover Photo</span>
-          {business.coverImageUrl && !cover.previewUrl && <img src={business.coverImageUrl} alt="Current cover" className="createbiz-image-preview" />}
+          {business.coverImageUrl && !cover.previewUrl && <img loading="lazy" decoding="async" src={business.coverImageUrl} alt="Current cover" className="createbiz-image-preview" />}
           <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => cover.selectFile(e.target.files[0])} />
-          {cover.previewUrl && <img src={cover.previewUrl} alt="Cover preview" className="createbiz-image-preview" />}
+          {cover.previewUrl && <img loading="lazy" decoding="async" src={cover.previewUrl} alt="Cover preview" className="createbiz-image-preview" />}
         </label>
 
         <div className="createbiz-actions">

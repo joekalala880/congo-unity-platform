@@ -175,7 +175,7 @@ function Businesses() {
             filteredBusinesses.map((business) => (
               <div className="card" key={business.id}>
                 {business.coverImageUrl && (
-                  <img src={business.coverImageUrl} alt={business.businessName} className="businesses-card-image" />
+                  <img loading="lazy" decoding="async" src={business.coverImageUrl} alt={business.businessName} className="businesses-card-image" />
                 )}
                 {business.featured && <span className="businesses-featured-badge">Featured</span>}
                 {isOwnerVerified(business) && <span className="businesses-verified-badge">✓ Verified</span>}

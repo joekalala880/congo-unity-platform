@@ -3,7 +3,7 @@ function ProfilePicture() {
     <div className="register-section">
       <h1>Profile Picture</h1>
 
-      <img
+      <img loading="lazy" decoding="async"
         src="https://via.placeholder.com/150"
         alt="Profile"
         style={{

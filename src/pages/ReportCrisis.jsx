@@ -211,7 +211,7 @@ function ReportCrisis() {
         <label className="crisisform-full">
           <span>Photo (optional, private — used for admin verification only, never published)</span>
           <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => photo.selectFile(e.target.files[0])} />
-          {photo.previewUrl && <img src={photo.previewUrl} alt="Preview" className="crisisform-image-preview" />}
+          {photo.previewUrl && <img loading="lazy" decoding="async" src={photo.previewUrl} alt="Preview" className="crisisform-image-preview" />}
           {photo.error && <p className="register-form__error" role="alert">{photo.error}</p>}
         </label>
 

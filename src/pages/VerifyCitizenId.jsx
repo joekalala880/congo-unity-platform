@@ -85,7 +85,7 @@ function VerifyCitizenId() {
 
       {!loading && record && (
         <div className="vfy-card">
-          <img
+          <img loading="lazy" decoding="async"
             src={record.profileImageUrl || DEFAULT_AVATAR}
             alt={`${record.firstName} ${record.lastName}`}
             className="profile-avatar"

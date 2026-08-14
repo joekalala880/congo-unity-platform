@@ -84,7 +84,7 @@ function MissingPersons() {
         <div className="cards">
           {filtered.map((mp) => (
             <div className="card" key={mp.id}>
-              {mp.photoUrl && <img src={mp.photoUrl} alt={mp.name} className="crisiscenter-thumb" />}
+              {mp.photoUrl && <img loading="lazy" decoding="async" src={mp.photoUrl} alt={mp.name} className="crisiscenter-thumb" />}
               <span className={`crisis-status-badge crisis-status-${missingPersonStatusBadgeSuffix(mp.status)}`}>
                 {MISSING_PERSON_STATUS_LABELS[mp.status] || mp.status}
               </span>

@@ -52,7 +52,7 @@ function CongoNews() {
             news.map((item) => (
               <div className="card" key={item.id}>
                 {item.imageUrl && (
-                  <img
+                  <img loading="lazy" decoding="async"
                     src={item.imageUrl}
                     alt={item.title}
                     className="post-image"

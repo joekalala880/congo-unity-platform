@@ -758,7 +758,7 @@ function Dashboard() {
 
             {featuredBusinesses.map((business) => (
               <Link to={`/businesses/${business.id}`} className="db-list-item" key={business.id}>
-                {business.coverImageUrl && <img src={business.coverImageUrl} alt="" className="db-list-thumb" />}
+                {business.coverImageUrl && <img loading="lazy" decoding="async" src={business.coverImageUrl} alt="" className="db-list-thumb" />}
                 <div className="db-list-item-body">
                   <h4>{business.businessName}</h4>
                   <p>{business.category} · {business.city}</p>
@@ -815,7 +815,7 @@ function Dashboard() {
                 news.map((item) => (
                   <Link to={`/news/${item.id}`} className="db-list-item" key={item.id}>
                     {item.imageUrl && (
-                      <img src={item.imageUrl} alt="" className="db-list-thumb" />
+                      <img loading="lazy" decoding="async" src={item.imageUrl} alt="" className="db-list-thumb" />
                     )}
                     <div className="db-list-item-body">
                       <h4>{item.title}</h4>
@@ -865,7 +865,7 @@ function Dashboard() {
               ) : (
                 galleryItems.map((item) => (
                   <div className="db-list-item" key={item.id}>
-                    <img src={resolveGalleryImage(item)} alt="" className="db-list-thumb" />
+                    <img loading="lazy" decoding="async" src={resolveGalleryImage(item)} alt="" className="db-list-thumb" />
                     <div className="db-list-item-body">
                       <h4>{item.name}</h4>
                       <p>{item.category}</p>

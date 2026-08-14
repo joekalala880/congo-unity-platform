@@ -150,13 +150,13 @@ function CreateBusiness() {
         <label className="createbiz-full">
           <span>Logo (optional)</span>
           <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => logo.selectFile(e.target.files[0])} />
-          {logo.previewUrl && <img src={logo.previewUrl} alt="Logo preview" className="createbiz-image-preview" />}
+          {logo.previewUrl && <img loading="lazy" decoding="async" src={logo.previewUrl} alt="Logo preview" className="createbiz-image-preview" />}
           {logo.error && <p className="register-form__error" role="alert">{logo.error}</p>}
         </label>
         <label className="createbiz-full">
           <span>Cover Photo (optional)</span>
           <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => cover.selectFile(e.target.files[0])} />
-          {cover.previewUrl && <img src={cover.previewUrl} alt="Cover preview" className="createbiz-image-preview" />}
+          {cover.previewUrl && <img loading="lazy" decoding="async" src={cover.previewUrl} alt="Cover preview" className="createbiz-image-preview" />}
           {cover.error && <p className="register-form__error" role="alert">{cover.error}</p>}
         </label>
 

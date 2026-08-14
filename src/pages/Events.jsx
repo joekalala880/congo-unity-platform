@@ -164,7 +164,7 @@ function Events() {
           ) : (
             filteredEvents.map((event) => (
               <div className="card" key={event.id}>
-                {event.imageUrl && <img src={event.imageUrl} alt={event.title} className="events-card-image" />}
+                {event.imageUrl && <img loading="lazy" decoding="async" src={event.imageUrl} alt={event.title} className="events-card-image" />}
                 {event.featured && <span className="events-featured-badge">Featured</span>}
 
                 <Link to={`/events/${event.id}`}>
