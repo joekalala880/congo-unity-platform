@@ -2405,6 +2405,16 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ---------- V12.0 Phase 1/31: Push send logs ----------
+    // Same shape/reasoning as aiUsageLogs directly above — written only by
+    // api/push-sender.js via the Admin SDK. Never holds notification body
+    // text, only who sent what TYPE of push to whom and whether it
+    // succeeded, so a log leak can't itself become a sensitive-data leak.
+    match /pushSendLogs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // ---------- V12.0 Phase 31/32/33/41/42: Support Tickets ----------
     // "responses" is a plain array on the ticket document (not a separate
     // messages collection like `conversations`/`messages` use) — a

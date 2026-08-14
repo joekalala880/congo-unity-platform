@@ -345,3 +345,39 @@ describe("congoleseProfiles — citizenId/memberNumber/registrationDate blocked 
     );
   });
 });
+
+// V12.0 Phase 1/31 — pushSendLogs: same server-write-only/admin-read-only
+// shape as aiUsageLogs above (see firestore.rules).
+describe("pushSendLogs — server-write-only, admin-read-only", () => {
+  it("no signed-in client can create a push send log directly", async () => {
+    const attacker = testEnv.authenticatedContext(ATTACKER_UID, { email: ATTACKER_EMAIL });
+    await assertFails(
+      addDoc(collection(attacker.firestore(), "pushSendLogs"), {
+        actorUid: ATTACKER_UID, targetUserId: VICTIM_UID, notificationType: "application_approved",
+        outcome: "sent", tokensAttempted: 1, tokensSucceeded: 1, createdAt: serverTimestamp(),
+      })
+    );
+  });
+
+  it("a non-admin signed-in user cannot read push send logs", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await addDoc(collection(context.firestore(), "pushSendLogs"), {
+        actorUid: ADMIN_UID, targetUserId: VICTIM_UID, notificationType: "application_approved",
+        outcome: "sent", tokensAttempted: 1, tokensSucceeded: 1, createdAt: serverTimestamp(),
+      });
+    });
+    const attacker = testEnv.authenticatedContext(ATTACKER_UID, { email: ATTACKER_EMAIL });
+    await assertFails(getDocs(collection(attacker.firestore(), "pushSendLogs")));
+  });
+
+  it("an admin can read push send logs", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await addDoc(collection(context.firestore(), "pushSendLogs"), {
+        actorUid: ADMIN_UID, targetUserId: VICTIM_UID, notificationType: "application_approved",
+        outcome: "sent", tokensAttempted: 1, tokensSucceeded: 1, createdAt: serverTimestamp(),
+      });
+    });
+    const admin = testEnv.authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL });
+    await assertSucceeds(getDocs(collection(admin.firestore(), "pushSendLogs")));
+  });
+});
