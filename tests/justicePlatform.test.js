@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
-import { addDoc, collection, deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, updateDoc, where } from "firebase/firestore";
 
 /**
  * Firebase Emulator tests for Version 7.0 (Justice, Civil Status & Public
@@ -340,6 +340,41 @@ describe("Justice public reference directories — admin-managed, public if acti
       await updateDoc(doc(context.firestore(), "courtDirectory", courtId), { isActive: true });
     });
     await assertSucceeds(getDoc(doc(anonDb(), "courtDirectory", courtId)));
+  });
+
+  // V12.0 Phase 1/5 — the V11.0 report flagged permission-denied on an
+  // unauthenticated LIST query (not a single getDoc) against these two
+  // collections in the live dev Firebase project. This regression test
+  // proves the CURRENT firestore.rules file allows it correctly against
+  // the emulator: `resource.data.isActive == true` is the first clause of
+  // an `||` chain, so it short-circuits to true for active docs without
+  // ever touching request.auth — no rules bug exists in this file. The
+  // live project's deployed rules were out of date (rules deployment has
+  // been explicitly forbidden every release through V11.0); this test
+  // exists so a future rules deploy can be verified against it.
+  it("an anonymous LIST query for active legal aid resources and courts succeeds", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await addDoc(collection(context.firestore(), "legalAidResources"), {
+        resourceType: "lawyer", name: "Listable Lawyer", description: "", province: "Kinshasa", city: "Kinshasa",
+        address: "", phone: "", email: "", website: "", servicesOffered: "", feesInfo: "",
+        isActive: true, createdBy: JUSTICE_STAFF_UID, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+      await addDoc(collection(context.firestore(), "courtDirectory"), {
+        courtType: "peace_court", name: "Listable Court", province: "Kinshasa", city: "Kinshasa",
+        address: "", phone: "", email: "", hearingCalendarInfo: "", hearingCalendarUrl: "",
+        isActive: true, createdBy: JUSTICE_STAFF_UID, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+      });
+    });
+
+    const legalAidSnap = await assertSucceeds(
+      getDocs(query(collection(anonDb(), "legalAidResources"), where("isActive", "==", true)))
+    );
+    const courtSnap = await assertSucceeds(
+      getDocs(query(collection(anonDb(), "courtDirectory"), where("isActive", "==", true)))
+    );
+    if (legalAidSnap.empty || courtSnap.empty) {
+      throw new Error("expected at least one active document in each collection");
+    }
   });
 
   it("an invalid public safety facilityType is rejected", async () => {
