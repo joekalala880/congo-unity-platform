@@ -48,7 +48,7 @@ function Profile() {
 
   const { identity, generating, error: identityError } = useIdentity(profileId, profile);
 
-  const publicProfileUrl = profile ? `${getAppOrigin()}/profile/${encodeURIComponent(profile.email)}` : "";
+  const publicProfileUrl = profileId ? `${getAppOrigin()}/profile/${profileId}` : "";
 
   return (
     <section className="register-section">

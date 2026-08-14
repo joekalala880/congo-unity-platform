@@ -413,13 +413,23 @@ service cloud.firestore {
       // here for the same reason, ahead of this pass's own Citizen Search
       // goal — both are "staff who legitimately need to look up any
       // citizen", same as admin already could.
+      // V12.0 "Public Profile Privacy Fix": the three visibility-based
+      // branches below now require isSignedIn() — previously they didn't,
+      // which meant a completely anonymous caller could getDoc() the FULL
+      // congoleseProfiles document (citizenId, phone, DOB included) for
+      // any visibility=="public" profile just by knowing/guessing its uid,
+      // directly contradicting this collection's own stated intent
+      // ("restricted to signed-in users rather than the public internet" —
+      // see the comment above this match block). publicCitizenProfiles is
+      // now the only path anonymous/public pages use for browsing; this
+      // closes the direct-by-ID bypass for the same underlying data.
       allow read: if isGovStaff()
         || isMinistryStaff()
         || isAnyRegistryStaff()
         || (isSignedIn() && resource.data.userId == request.auth.uid)
-        || !('visibility' in resource.data)
-        || resource.data.visibility == 'public'
-        || (resource.data.visibility == 'verified-only' && callerIsVerified());
+        || (isSignedIn() && !('visibility' in resource.data))
+        || (isSignedIn() && resource.data.visibility == 'public')
+        || (isSignedIn() && resource.data.visibility == 'verified-only' && callerIsVerified());
 
       allow create: if isSignedIn()
         && request.resource.data.userId == request.auth.uid
@@ -567,6 +577,91 @@ service cloud.firestore {
         );
 
       allow delete: if isAdmin();
+    }
+
+    // ---------- publicCitizenProfiles ----------
+    // V12.0 "Public Profile Privacy Fix" — sanitized public mirror of
+    // congoleseProfiles for a citizen who has opted into public directory
+    // visibility (visibility == "public"). Firestore rules are
+    // document-level, not field-level: congoleseProfiles' own read rule
+    // already lets any signed-in caller (and, via list-query narrowing,
+    // effectively anyone who filters by visibility) read a FULL public
+    // profile document — including citizenId, phone, and DOB. This mirror
+    // is the only safe way to power public/anonymous directory, search,
+    // and profile-detail pages without ever returning those fields.
+    // Keyed by the same doc ID as congoleseProfiles (the user's uid), so
+    // the two collections are trivially joinable by ID for the narrow set
+    // of authenticated actions (follow/unfollow, messaging) that still
+    // need to target the private document.
+    match /publicCitizenProfiles/{uid} {
+      allow read: if true;
+
+      // Owner may create/update their own mirror, but only while their
+      // PRIVATE profile is actually visibility=="public" (a missing
+      // `visibility` field is legacy-default-public, same convention as
+      // congoleseProfiles' own read rule) — this is what makes switching
+      // visibility away from "public" take effect: once it flips, this
+      // branch stops authorizing writes, and the owner can only delete
+      // the now-stale mirror (see the delete branch below). Strict
+      // keys().hasOnly() allowlist plus explicit negative checks on the
+      // fields this mirror must never carry, even redundantly with the
+      // allowlist, so a rules refactor can't silently reopen the leak.
+      // `status` may only mirror whatever the private profile's CURRENT
+      // status already is — an owner can publish their real badge, never
+      // invent a better one.
+      allow create, update: if isSignedIn()
+        && request.auth.uid == uid
+        && request.resource.data.userId == uid
+        && request.resource.data.keys().hasOnly([
+             'userId', 'firstName', 'lastName', 'preferredName',
+             'profileImageUrl', 'province', 'currentCountry', 'status',
+             'followerIds', 'updatedAt'
+           ])
+        && !('citizenId' in request.resource.data)
+        && !('memberNumber' in request.resource.data)
+        && !('registrationDate' in request.resource.data)
+        && !('email' in request.resource.data)
+        && !('phone' in request.resource.data)
+        && !('dateOfBirth' in request.resource.data)
+        && !('placeOfBirth' in request.resource.data)
+        && !('nationality' in request.resource.data)
+        && !('gender' in request.resource.data)
+        && !('territory' in request.resource.data)
+        && !('village' in request.resource.data)
+        && !('currentCity' in request.resource.data)
+        && !('emergencyContact' in request.resource.data)
+        && !('role' in request.resource.data)
+        && !('ministryCode' in request.resource.data)
+        && !('ministryRole' in request.resource.data)
+        && !('registryRole' in request.resource.data)
+        && request.resource.data.status
+             == get(/databases/$(database)/documents/congoleseProfiles/$(uid)).data.get('status', 'pending_verification')
+        && get(/databases/$(database)/documents/congoleseProfiles/$(uid)).data.get('visibility', 'public') == 'public';
+
+      // Admin/gov/ministry staff may sync just the verification badge on
+      // ANY mirror (keeps it current after an admin-driven
+      // verify/reject/suspend action) without satisfying the owner-only
+      // branch above.
+      allow update: if (isAdmin() || isGovStaff() || isMinistryStaff())
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      // Any signed-in user may add or remove exactly their OWN uid from
+      // another public citizen's mirror followerIds — same pattern
+      // already audited and in production for congoleseProfiles.followers
+      // (email-keyed there; uid-keyed here since the mirror never carries
+      // email). A public account's follower list being visible is normal,
+      // low-sensitivity social-profile behavior, not a privacy leak — it
+      // carries no citizenId, contact info, or other protected field.
+      allow update: if isSignedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followerIds'])
+        && (
+          request.resource.data.followerIds == resource.data.get('followerIds', []).concat([request.auth.uid])
+          || request.resource.data.followerIds == resource.data.get('followerIds', []).removeAll([request.auth.uid])
+        );
+
+      // Owner may delete their own mirror (switching away from public
+      // visibility); admins may delete any (moderation/offboarding).
+      allow delete: if isAdmin() || (isSignedIn() && request.auth.uid == uid);
     }
 
     // ---------- communityPosts ----------

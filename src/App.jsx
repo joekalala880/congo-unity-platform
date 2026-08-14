@@ -276,29 +276,24 @@ function Home() {
 
 useEffect(() => {
   const fetchHomeData = async () => {
-    // V12.0 "Public Internet Launch" fix — these were previously
-    // unfiltered `collection()` reads with no `where` clause. Two
-    // distinct bugs: (1) jobs/events' read rules depend on a `status`
-    // field, and Firestore rejects an unfiltered list query against a
-    // rule like that outright ("Property status is undefined on
-    // object") rather than silently filtering — confirmed against the
-    // emulator with the current rules file, see tests/homePagePublicReads
-    // .test.js. (2) congoleseProfiles' visibility-based filtering is
-    // NOT safely enforced by Firestore for an unfiltered list query (its
-    // read rule ORs in caller-role checks alongside the per-document
-    // visibility check) — an unfiltered read actually returned every
-    // profile regardless of visibility, private ones included, which
-    // this app's homepage was silently doing to every anonymous visitor.
-    // Fixed by adding the same `where` filter each rule's public branch
-    // actually requires — same fix pattern as Legal Aid/Court Directory
-    // and the offline-cache work in prior releases. `Promise.allSettled`
-    // so one section's query failing doesn't blank out the rest.
+    // V12.0 "Public Internet Launch"/"Public Profile Privacy Fix" — these
+    // were previously unfiltered `collection()` reads with no `where`
+    // clause. jobs/events' read rules depend on a `status` field, and
+    // Firestore rejects an unfiltered list query against a rule like that
+    // outright ("Property status is undefined on object") rather than
+    // silently filtering — confirmed against the emulator with the
+    // current rules file, see tests/homePagePublicReads.test.js. Members
+    // are read from the sanitized publicCitizenProfiles mirror, never
+    // congoleseProfiles — even a visibility=="public" profile there can
+    // carry citizenId, phone, and DOB; see publicCitizenProfiles in
+    // firestore.rules. `Promise.allSettled` so one section's query
+    // failing doesn't blank out the rest.
     const [jobsResult, scholarshipsResult, eventsResult, postsResult, membersResult] = await Promise.allSettled([
       getDocs(query(collection(db, "jobs"), where("status", "==", "published"), limit(3))),
       getDocs(query(collection(db, "scholarships"), limit(3))),
       getDocs(query(collection(db, "events"), where("status", "==", "published"), limit(3))),
       getDocs(query(collection(db, "communityPosts"), limit(3))),
-      getDocs(query(collection(db, "congoleseProfiles"), where("visibility", "==", "public"), limit(3))),
+      getDocs(query(collection(db, "publicCitizenProfiles"), limit(3))),
     ]);
 
     const docsOf = (result) =>
@@ -612,7 +607,7 @@ function App() {
         <Route path="/dashboard" element={<Dashboard />} />
 
         <Route path="/profile" element={<Profile />} />
-        <Route path="/profile/:email" element={<PublicProfile />} />
+        <Route path="/profile/:id" element={<PublicProfile />} />
         <Route path="/edit-profile" element={<EditProfile />} />
         <Route path="/profile-picture" element={<ProfilePicture />} />
         <Route path="/uploadid" element={<UploadID />} />

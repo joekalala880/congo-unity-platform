@@ -4,6 +4,7 @@ import { collection, doc, getDocs, updateDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import Avatar from "../components/Avatar";
 import { syncPublicVerificationStatus } from "../services/identityService";
+import { syncPublicCitizenProfileStatus } from "../services/publicCitizenProfileService";
 import "./AdminUserManagement.css";
 
 const STATUS_LABELS = {
@@ -157,6 +158,15 @@ function AdminUserManagement() {
           verifiedAt: profile.verifiedAt || null,
           verifiedBy: profile.verifiedBy || null,
         }).catch((err) => console.error("Failed to sync public verification status:", err));
+      }
+
+      // Keeps the publicCitizenProfiles directory mirror's badge accurate
+      // (e.g. a suspended citizen must stop showing as verified there) —
+      // no-ops silently if the citizen never opted into public visibility.
+      if (updates.status) {
+        syncPublicCitizenProfileStatus(profile.id, updates.status).catch((err) =>
+          console.error("Failed to sync public citizen profile status:", err)
+        );
       }
 
       showSuccess(message);

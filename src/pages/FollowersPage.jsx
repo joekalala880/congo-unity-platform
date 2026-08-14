@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
-import { collection, getDocs, query, where } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import Avatar from "../components/Avatar";
 
 function FollowersPage() {
   const [authStatus, setAuthStatus] = useState("checking"); // checking | signed-out | ready
-  const [myProfile, setMyProfile] = useState(null);
-  const [allProfiles, setAllProfiles] = useState([]);
+  const [followers, setFollowers] = useState([]);
   // Tracks which uid we've already fetched Firestore data for, so a token
   // refresh (onAuthStateChanged firing again for the same user) doesn't
   // trigger a redundant profiles query.
@@ -27,22 +26,26 @@ function FollowersPage() {
       }
       loadedForUid.current = user.uid;
 
-      // V12.0 "Public Internet Launch" fix — an unfiltered read here
-      // returns every profile regardless of visibility to any signed-in
-      // caller (see Directory.jsx). This narrows to public profiles;
-      // followers whose own profile isn't public won't render here, an
-      // accepted trade-off for this non-completeness-critical page.
-      const snapshot = await getDocs(
-        query(collection(db, "congoleseProfiles"), where("visibility", "==", "public"))
-      );
+      // V12.0 "Public Profile Privacy Fix" — followers are resolved
+      // entirely from the sanitized publicCitizenProfiles mirror (uid-keyed
+      // followerIds), never congoleseProfiles, which can carry citizenId,
+      // phone, and DOB even for a visibility=="public" profile. If the
+      // signed-in citizen has no mirror of their own (not currently
+      // public), their followerIds was never tracked there — an accepted
+      // trade-off, since a private profile isn't expected to have a rich
+      // "my followers" view either.
+      const [myMirrorSnap, allProfilesSnap] = await Promise.all([
+        getDoc(doc(db, "publicCitizenProfiles", user.uid)),
+        getDocs(collection(db, "publicCitizenProfiles")),
+      ]);
 
-      const profiles = snapshot.docs.map((document) => ({
+      const myFollowerIds = myMirrorSnap.exists() ? myMirrorSnap.data().followerIds || [] : [];
+      const allProfiles = allProfilesSnap.docs.map((document) => ({
         id: document.id,
         ...document.data(),
       }));
 
-      setAllProfiles(profiles);
-      setMyProfile(profiles.find((profile) => profile.email === user.email));
+      setFollowers(allProfiles.filter((profile) => myFollowerIds.includes(profile.id)));
       setAuthStatus("ready");
     });
 
@@ -64,11 +67,6 @@ function FollowersPage() {
     return <Navigate to="/login" replace />;
   }
 
-  const followers =
-    allProfiles.filter((profile) =>
-      myProfile?.followers?.includes(profile.email)
-    ) || [];
-
   return (
     <section className="register-section">
       <div className="register-header">
@@ -78,7 +76,7 @@ function FollowersPage() {
 
       <div className="card">
         <h3>Total Followers</h3>
-        <p>{myProfile?.followers?.length || 0}</p>
+        <p>{followers.length}</p>
       </div>
 
       <div className="cards">

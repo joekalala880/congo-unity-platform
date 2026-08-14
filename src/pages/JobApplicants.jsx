@@ -159,7 +159,7 @@ function JobApplicants() {
               {app.coverLetter && <p className="jobapp-cover-letter">{app.coverLetter}</p>}
 
               <div className="jobapp-row-actions">
-                <Link to={`/profile/${encodeURIComponent(app.applicantEmail)}`}>
+                <Link to={`/profile/${app.applicantUserId}`}>
                   <button type="button">View Profile</button>
                 </Link>
 

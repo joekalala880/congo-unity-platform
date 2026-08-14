@@ -5,6 +5,7 @@ import { db, auth } from "../firebase";
 import { Link } from "react-router-dom";
 import { useProfilePhotoUpload } from "../hooks/useProfilePhotoUpload";
 import ProfilePhotoField from "../components/ProfilePhotoField";
+import { syncPublicCitizenProfile } from "../services/publicCitizenProfileService";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -97,7 +98,7 @@ function Register() {
     }
 
     try {
-      await setDoc(doc(db, "congoleseProfiles", userCredential.user.uid), {
+      const newProfile = {
         firstName: formData.firstName,
         middleName: formData.middleName,
         lastName: formData.lastName,
@@ -119,7 +120,16 @@ function Register() {
         createdAt: new Date(),
         status: "pending_verification",
         visibility: "public",
-      });
+      };
+
+      await setDoc(doc(db, "congoleseProfiles", userCredential.user.uid), newProfile);
+
+      // Best-effort: publishes the sanitized public mirror this account
+      // just became eligible for (visibility defaults to "public" above).
+      // Never blocks account creation if it fails.
+      syncPublicCitizenProfile(userCredential.user.uid, newProfile).catch((err) =>
+        console.error("Failed to publish public citizen profile mirror:", err)
+      );
 
       alert(`Account created and profile saved successfully!${photoWarning}`);
     } catch (error) {

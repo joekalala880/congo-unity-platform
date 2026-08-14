@@ -1,27 +1,22 @@
 import { useEffect, useState } from "react";
-import {
-  collection,
-  getDocs,
-  doc,
-  query,
-  updateDoc,
-  arrayUnion,
-  arrayRemove,
-  where,
-} from "firebase/firestore";
+import { collection, doc, getDocs, updateDoc, arrayUnion, arrayRemove } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import Avatar from "../components/Avatar";
 import { createNotification } from "../services/notificationService";
+import { getPrivateProfileEmail, toggleMirrorFollow } from "../services/publicCitizenProfileService";
 
 function FollowSystem() {
   const [profiles, setProfiles] = useState([]);
 
+  // V12.0 "Public Profile Privacy Fix" — this page has no login
+  // requirement to browse, so its listing must never read from
+  // congoleseProfiles (which can carry citizenId, phone, DOB even for a
+  // visibility=="public" profile — see publicCitizenProfiles in
+  // firestore.rules). followerIds on the mirror is uid-keyed, safe to
+  // expose publicly the same way a public account's follower list is
+  // normal on any social platform.
   const fetchProfiles = async () => {
-    // V12.0 "Public Internet Launch" fix — public, unguarded page; see
-    // Directory.jsx for why this must be visibility-filtered.
-    const snapshot = await getDocs(
-      query(collection(db, "congoleseProfiles"), where("visibility", "==", "public"))
-    );
+    const snapshot = await getDocs(collection(db, "publicCitizenProfiles"));
 
     const data = snapshot.docs.map((document) => ({
       id: document.id,
@@ -48,20 +43,21 @@ function FollowSystem() {
     await updateDoc(doc(db, "congoleseProfiles", profileId), {
       followers: arrayUnion(user.email),
     });
+    await toggleMirrorFollow(profileId, user.uid, true);
 
-    const followedProfile = profiles.find((p) => p.id === profileId);
-    const myProfile = profiles.find((p) => p.email === user.email);
+    const myProfile = profiles.find((p) => p.id === user.uid);
     const myName = myProfile ? `${myProfile.firstName || ""} ${myProfile.lastName || ""}`.trim() : "";
+    const targetEmail = await getPrivateProfileEmail(profileId);
 
-    if (followedProfile?.email) {
+    if (targetEmail) {
       try {
         await createNotification({
-          to: followedProfile.email,
+          to: targetEmail,
           from: myName || user.email,
           fromUserId: user.uid,
           type: "New Follower",
           message: `${myName || user.email} started following you.`,
-          relatedRoute: `/profile/${encodeURIComponent(user.email)}`,
+          relatedRoute: `/profile/${user.uid}`,
         });
       } catch (err) {
         console.error("Failed to create follow notification:", err);
@@ -82,6 +78,7 @@ function FollowSystem() {
     await updateDoc(doc(db, "congoleseProfiles", profileId), {
       followers: arrayRemove(user.email),
     });
+    await toggleMirrorFollow(profileId, user.uid, false);
 
     fetchProfiles();
   };
@@ -96,8 +93,8 @@ function FollowSystem() {
       <div className="cards">
         {profiles.map((profile) => {
           const user = auth.currentUser;
-          const isMe = user?.email === profile.email;
-          const isFollowing = profile.followers?.includes(user?.email);
+          const isMe = user?.uid === profile.id;
+          const isFollowing = profile.followerIds?.includes(user?.uid);
 
           return (
             <div className="card" key={profile.id}>
@@ -116,7 +113,7 @@ function FollowSystem() {
               </p>
 
               <p>
-                <strong>Followers:</strong> {profile.followers?.length || 0}
+                <strong>Followers:</strong> {profile.followerIds?.length || 0}
               </p>
 
               {!isMe &&

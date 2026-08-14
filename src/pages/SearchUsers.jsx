@@ -1,32 +1,22 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  collection,
-  getDocs,
-  doc,
-  query,
-  updateDoc,
-  arrayUnion,
-  arrayRemove,
-  where,
-} from "firebase/firestore";
+import { collection, doc, getDocs, updateDoc, arrayUnion, arrayRemove } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import Avatar from "../components/Avatar";
 import VerificationBadge from "../components/identity/VerificationBadge";
 import { createNotification } from "../services/notificationService";
+import { getPrivateProfileEmail, toggleMirrorFollow } from "../services/publicCitizenProfileService";
 
 function SearchUsers() {
   const [profiles, setProfiles] = useState([]);
   const [search, setSearch] = useState("");
 
+  // V12.0 "Public Profile Privacy Fix" — this route has no login
+  // requirement, so it must never read congoleseProfiles (which can carry
+  // citizenId, phone, DOB even for a visibility=="public" profile) — see
+  // publicCitizenProfiles in firestore.rules.
   const fetchProfiles = async () => {
-    // V12.0 "Public Internet Launch" fix — this route has no login
-    // requirement, so it must never let a caller enumerate profiles that
-    // opted out of public visibility. See Directory.jsx for the
-    // underlying Firestore behavior this works around.
-    const snapshot = await getDocs(
-      query(collection(db, "congoleseProfiles"), where("visibility", "==", "public"))
-    );
+    const snapshot = await getDocs(collection(db, "publicCitizenProfiles"));
 
     const data = snapshot.docs.map((document) => ({
       id: document.id,
@@ -49,20 +39,21 @@ function SearchUsers() {
     await updateDoc(doc(db, "congoleseProfiles", profileId), {
       followers: arrayUnion(user.email),
     });
+    await toggleMirrorFollow(profileId, user.uid, true);
 
-    const followedProfile = profiles.find((p) => p.id === profileId);
-    const myProfile = profiles.find((p) => p.email === user.email);
+    const myProfile = profiles.find((p) => p.id === user.uid);
     const myName = myProfile ? `${myProfile.firstName || ""} ${myProfile.lastName || ""}`.trim() : "";
+    const targetEmail = await getPrivateProfileEmail(profileId);
 
-    if (followedProfile?.email) {
+    if (targetEmail) {
       try {
         await createNotification({
-          to: followedProfile.email,
+          to: targetEmail,
           from: myName || user.email,
           fromUserId: user.uid,
           type: "New Follower",
           message: `${myName || user.email} started following you.`,
-          relatedRoute: `/profile/${encodeURIComponent(user.email)}`,
+          relatedRoute: `/profile/${user.uid}`,
         });
       } catch (err) {
         console.error("Failed to create follow notification:", err);
@@ -71,16 +62,16 @@ function SearchUsers() {
 
     fetchProfiles();
   };
-  
+
 
   const unfollowUser = async (profileId) => {
     const user = auth.currentUser;
     if (!user) return alert("Please login first");
 
     await updateDoc(doc(db, "congoleseProfiles", profileId), {
-        
       followers: arrayRemove(user.email),
     });
+    await toggleMirrorFollow(profileId, user.uid, false);
 
     fetchProfiles();
   };
@@ -90,7 +81,6 @@ function SearchUsers() {
     const fullText = `
       ${profile.firstName || ""}
       ${profile.lastName || ""}
-      ${profile.email || ""}
       ${profile.province || ""}
       ${profile.currentCountry || ""}
     `.toLowerCase();
@@ -102,13 +92,13 @@ function SearchUsers() {
     <section className="register-section">
       <div className="register-header">
         <h1>Search Users</h1>
-        <p>Search all registered Congolese profiles from Firebase.</p>
+        <p>Search Congolese citizen profiles that are public.</p>
       </div>
 
       <div className="register-form">
         <input
           type="text"
-          placeholder="Search by name, email, province, country..."
+          placeholder="Search by name, province, country..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
         />
@@ -117,24 +107,20 @@ function SearchUsers() {
       <div className="cards">
         {filteredProfiles.map((profile) => {
           const user = auth.currentUser;
-          const isMe = user?.email === profile.email;
-          const isFollowing = profile.followers?.includes(user?.email);
+          const isMe = user?.uid === profile.id;
+          const isFollowing = profile.followerIds?.includes(user?.uid);
 
           return (
             <div className="card" key={profile.id}>
               <Avatar src={profile.profileImageUrl} />
 
-              <Link to={`/profile/${encodeURIComponent(profile.email)}`}>
+              <Link to={`/profile/${profile.id}`}>
                 <h3>
                   {profile.firstName} {profile.lastName}
                 </h3>
               </Link>
 
               <VerificationBadge status={profile.status} />
-
-              <p>
-                <strong>Email:</strong> {profile.email}
-              </p>
 
               <p>
                 <strong>Province:</strong> {profile.province}
@@ -145,7 +131,7 @@ function SearchUsers() {
               </p>
 
               <p>
-                <strong>Followers:</strong> {profile.followers?.length || 0}
+                <strong>Followers:</strong> {profile.followerIds?.length || 0}
               </p>
 
               {!isMe &&

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
-import { collection, getDocs, query, where } from "firebase/firestore";
+import { collection, getDocs } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { listApprovedBusinesses } from "../services/businessesService";
 import { averageRating } from "../services/businessReviewsService";
@@ -48,11 +48,11 @@ function Businesses() {
       setLoading(true);
       setError("");
       try {
-        // V12.0 "Public Internet Launch" fix — public, unguarded page;
-        // see Directory.jsx for why this must be visibility-filtered.
+        // V12.0 "Public Profile Privacy Fix" — public, unguarded page;
+        // see Directory.jsx for why this must read the sanitized mirror.
         const [data, profilesSnap] = await Promise.all([
           listApprovedBusinesses(),
-          getDocs(query(collection(db, "congoleseProfiles"), where("visibility", "==", "public"))),
+          getDocs(collection(db, "publicCitizenProfiles")),
         ]);
         setBusinesses(data);
 

@@ -2,6 +2,7 @@ import { doc, writeBatch } from "firebase/firestore";
 import { db } from "../firebase";
 import { PRIMARY_ID_TYPES } from "./identityDocumentTypes";
 import { logAuditEvent } from "./verificationAuditService";
+import { syncPublicCitizenProfileStatus } from "./publicCitizenProfileService";
 
 // A profile only auto-verifies once it has one approved primary photo ID
 // (national ID / passport / driver license / residence permit / refugee
@@ -41,6 +42,13 @@ export async function maybeFinalizeVerification({ admin, profile, documents }) {
   }
 
   await batch.commit();
+
+  // Best-effort, separate from the batch above since the mirror may not
+  // exist (profile never opted into public visibility) — a failed/skipped
+  // sync here must never roll back the actual verification.
+  syncPublicCitizenProfileStatus(profile.id, "verified").catch((err) =>
+    console.error("Failed to sync public citizen profile status:", err)
+  );
 
   await logAuditEvent({
     type: "profile_verification_change",

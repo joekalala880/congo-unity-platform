@@ -17,6 +17,7 @@ import { listMyDocuments } from "../services/identityDocumentsService";
 import { logAuditEvent } from "../services/verificationAuditService";
 import { maybeFinalizeVerification } from "../services/verificationService";
 import { syncPublicVerificationStatus } from "../services/identityService";
+import { syncPublicCitizenProfileStatus } from "../services/publicCitizenProfileService";
 import "./AdminVerificationQueue.css";
 
 const SIGNING_ENDPOINT = import.meta.env.VITE_ID_DOCUMENT_SIGNING_ENDPOINT;
@@ -295,6 +296,10 @@ function AdminVerificationQueue() {
           verifiedBy: profile.verifiedBy || null,
         }).catch((err) => console.error("Failed to sync public verification status:", err));
       }
+
+      syncPublicCitizenProfileStatus(profile.id, "suspended").catch((err) =>
+        console.error("Failed to sync public citizen profile status:", err)
+      );
 
       await logAuditEvent({
         type: "profile_verification_change",

@@ -1,32 +1,33 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { collection, doc, getDocs, query, serverTimestamp, setDoc, where } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where } from "firebase/firestore";
 
 /**
- * V12.0 "Public Internet Launch" — Home() and other public/anonymous-reachable
- * pages in App.jsx originally ran UNFILTERED `getDocs(collection(db, X))`
- * calls. Against the emulator with the CURRENT firestore.rules, two distinct
- * bugs were confirmed (not a stale-deployed-rules artifact):
+ * V12.0 "Public Internet Launch" / "Public Profile Privacy Fix" — Home()
+ * and other public/anonymous-reachable pages in App.jsx originally ran
+ * UNFILTERED `getDocs(collection(db, X))` calls. Against the emulator with
+ * the CURRENT firestore.rules, two distinct bugs were confirmed (not a
+ * stale-deployed-rules artifact):
  *
  * 1. jobs/events: an unfiltered list query fails outright, because their
  *    read rule depends on `resource.data.status`, which Firestore can't
- *    prove safe without a matching `where()` clause.
- * 2. congoleseProfiles: an unfiltered list query does NOT fail and does NOT
- *    filter per-document — it returns EVERY profile regardless of
+ *    prove safe without a matching `where()` clause. Fixed with an
+ *    explicit `where("status","==","published")` filter.
+ * 2. congoleseProfiles: an unfiltered list query did NOT fail and did NOT
+ *    filter per-document — it returned EVERY profile regardless of
  *    `visibility`, including ones marked "private" or "verified-only",
- *    because the read rule mixes role-based OR-branches with
- *    document-dependent ones and Firestore can't statically narrow it.
- *
- * The fix applied across App.jsx/Directory.jsx/Businesses.jsx/GlobalSearch.jsx/
- * SearchUsers.jsx/PublicProfile.jsx/FollowSystem.jsx/FollowersPage.jsx/
- * FollowingPage.jsx/CommunityFeed.jsx is to add an explicit `where()` filter
- * matching the rule's condition (`status == "published"`,
- * `visibility == "public"`) at every public-facing call site — this lets
- * Firestore prove the query is safe and narrows results correctly. This test
- * documents both the original bug (still reproducible against an unfiltered
- * query) and asserts the filtered query shape now used in the app code is
- * correct and safe.
+ *    because the read rule mixed role-based OR-branches with
+ *    document-dependent ones and Firestore couldn't statically narrow it.
+ *    The "Public Profile Privacy Fix" pass closed this at the ROOT: the
+ *    visibility-based branches of congoleseProfiles' read rule now also
+ *    require isSignedIn(), so an anonymous caller is denied outright on
+ *    ANY congoleseProfiles read (filtered or not) — see the rule's own
+ *    comment in firestore.rules. The app itself no longer reads
+ *    congoleseProfiles for any public/anonymous-reachable page at all; it
+ *    reads the sanitized publicCitizenProfiles mirror instead (see
+ *    tests/publicCitizenProfiles.test.js for that collection's full
+ *    coverage).
  */
 let testEnv;
 
@@ -77,6 +78,9 @@ beforeEach(async () => {
     await setDoc(doc(db, "congoleseProfiles", "profile-verified-only"), {
       userId: "profile-verified-only", email: "g@example.com", firstName: "G", lastName: "G", role: "citizen", status: "verified", visibility: "verified-only",
     });
+    await setDoc(doc(db, "publicCitizenProfiles", "profile-public"), {
+      userId: "profile-public", firstName: "E", lastName: "E", status: "verified",
+    });
   });
 });
 
@@ -113,11 +117,9 @@ describe("Home() page — filtered public reads (the shape the app code now uses
     await assertSucceeds(getDocs(collection(anon.firestore(), "communityPosts")));
   });
 
-  it("an anonymous visitor listing congoleseProfiles with a visibility filter only gets public profiles", async () => {
+  it("an anonymous visitor can list the sanitized publicCitizenProfiles mirror — this is what Home() actually reads", async () => {
     const anon = testEnv.unauthenticatedContext();
-    const snap = await assertSucceeds(
-      getDocs(query(collection(anon.firestore(), "congoleseProfiles"), where("visibility", "==", "public")))
-    );
+    const snap = await assertSucceeds(getDocs(collection(anon.firestore(), "publicCitizenProfiles")));
     const ids = snap.docs.map((d) => d.id).sort();
     if (ids.join(",") !== "profile-public") {
       throw new Error(`expected only profile-public, got: ${ids.join(",")}`);
@@ -136,17 +138,17 @@ describe("Regression proof — the underlying bugs the filters above work around
     await assertFails(getDocs(collection(anon.firestore(), "events")));
   });
 
-  it("an UNFILTERED anonymous congoleseProfiles list over-returns private/verified-only profiles", async () => {
+  it("an anonymous congoleseProfiles read — filtered or not — is now denied outright, not over-broad", async () => {
+    // "Public Profile Privacy Fix" closed the original over-broad-return
+    // bug at the rules level (isSignedIn() now required on every
+    // visibility-based branch), so there is no longer a "safe filtered
+    // subset" of congoleseProfiles for an anonymous caller at all — every
+    // anonymous read of this collection fails, full stop.
     const anon = testEnv.unauthenticatedContext();
-    const snap = await assertSucceeds(getDocs(collection(anon.firestore(), "congoleseProfiles")));
-    const ids = snap.docs.map((d) => d.id).sort();
-    // This is the bug: it returns ALL 4 profiles, not just the 2 that are
-    // actually public. If this ever starts returning only the safe subset,
-    // the visibility `where()` filters added across the app become
-    // unnecessary defense-in-depth rather than a required fix — update this
-    // test and re-audit the call sites listed in the file header.
-    if (ids.join(",") !== "profile-default,profile-private,profile-public,profile-verified-only") {
-      throw new Error(`expected the over-broad result (documenting the bug), got: ${ids.join(",")}`);
-    }
+    await assertFails(getDocs(collection(anon.firestore(), "congoleseProfiles")));
+    await assertFails(
+      getDocs(query(collection(anon.firestore(), "congoleseProfiles"), where("visibility", "==", "public")))
+    );
+    await assertFails(getDoc(doc(anon.firestore(), "congoleseProfiles", "profile-public")));
   });
 });

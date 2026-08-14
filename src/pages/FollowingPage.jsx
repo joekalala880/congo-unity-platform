@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
-import { collection, getDocs, query, where } from "firebase/firestore";
+import { collection, getDocs } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import Avatar from "../components/Avatar";
 
@@ -29,22 +29,21 @@ function FollowingPage() {
       }
       loadedForUid.current = user.uid;
 
-      // V12.0 "Public Internet Launch" fix — an unfiltered read here
-      // returns every profile regardless of visibility to any signed-in
-      // caller (see Directory.jsx). This narrows to public profiles, an
-      // accepted trade-off for this non-completeness-critical page.
-      const snapshot = await getDocs(
-        query(collection(db, "congoleseProfiles"), where("visibility", "==", "public"))
-      );
+      // V12.0 "Public Profile Privacy Fix" — resolved entirely from the
+      // sanitized publicCitizenProfiles mirror (uid-keyed followerIds),
+      // never congoleseProfiles, which can carry citizenId, phone, and
+      // DOB even for a visibility=="public" profile. Someone followed
+      // while private (no mirror) won't appear here — an accepted
+      // trade-off, matching the same non-completeness allowance already
+      // in place for this page.
+      const snapshot = await getDocs(collection(db, "publicCitizenProfiles"));
 
       const profiles = snapshot.docs.map((document) => ({
         id: document.id,
         ...document.data(),
       }));
 
-      const peopleIFollow = profiles.filter((profile) =>
-        profile.followers?.includes(user.email)
-      );
+      const peopleIFollow = profiles.filter((profile) => profile.followerIds?.includes(user.uid));
 
       setFollowing(peopleIFollow);
       setAuthStatus("ready");

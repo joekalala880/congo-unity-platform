@@ -12,6 +12,7 @@ import {
 import { useProfilePhotoUpload } from "../hooks/useProfilePhotoUpload";
 import ProfilePhotoField from "../components/ProfilePhotoField";
 import { syncPublicVerificationDisplayFields } from "../services/identityService";
+import { syncPublicCitizenProfile } from "../services/publicCitizenProfileService";
 
 function EditProfile() {
   const [profileId, setProfileId] = useState("");
@@ -134,6 +135,15 @@ function EditProfile() {
           currentCountry: updates.currentCountry,
         }).catch((err) => console.error("Failed to sync public verification display fields:", err));
       }
+
+      // Best-effort: creates/updates/removes the sanitized public
+      // directory mirror depending on the visibility just saved — never
+      // blocks the profile save itself.
+      syncPublicCitizenProfile(profileId, {
+        userId: profileId,
+        ...profile,
+        ...updates,
+      }).catch((err) => console.error("Failed to sync public citizen profile mirror:", err));
 
       alert("Profile updated successfully!");
     } catch (error) {

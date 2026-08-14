@@ -11,7 +11,6 @@ import {
   query,
   orderBy,
   getDocs,
-  where,
 } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import Avatar from "../components/Avatar";
@@ -30,15 +29,13 @@ function CommunityFeed() {
 
   useEffect(() => {
     const loadProfiles = async () => {
-      // V12.0 "Public Internet Launch" fix — an unfiltered read here
-      // returns every profile regardless of visibility to any caller,
-      // including anonymous visitors of this public feed (see
-      // Directory.jsx). This narrows to public profiles; authors whose
-      // profile isn't public fall back to a generic label below instead
-      // of leaking their email.
-      const snapshot = await getDocs(
-        query(collection(db, "congoleseProfiles"), where("visibility", "==", "public"))
-      );
+      // V12.0 "Public Profile Privacy Fix" — this public feed is reachable
+      // by anonymous visitors, so author lookups must read the sanitized
+      // publicCitizenProfiles mirror, never congoleseProfiles (which can
+      // carry citizenId, phone, DOB even for a visibility=="public"
+      // profile). Authors with no mirror fall back to a generic label
+      // below instead of leaking anything.
+      const snapshot = await getDocs(collection(db, "publicCitizenProfiles"));
 
       const data = snapshot.docs.map((document) => ({
         id: document.id,
@@ -69,8 +66,8 @@ function CommunityFeed() {
     return () => unsubscribe();
   }, []);
 
-  const getProfile = (email) => {
-    return profiles.find((profile) => profile.email === email);
+  const getProfile = (userId) => {
+    return profiles.find((profile) => profile.id === userId);
   };
 
   const createPost = async (e) => {
@@ -129,6 +126,7 @@ function CommunityFeed() {
     const newComment = {
       text: commentText,
       email: user.email,
+      userId: user.uid,
       createdAt: new Date().toISOString(),
     };
 
@@ -232,7 +230,7 @@ function CommunityFeed() {
       <div className="cards">
         {posts.map((post) => {
           const currentUser = auth.currentUser;
-          const profile = getProfile(post.email);
+          const profile = getProfile(post.userId);
 
           const isPostOwner =
             currentUser &&
@@ -346,7 +344,7 @@ function CommunityFeed() {
                   editingComment?.postId === post.id &&
                   editingComment?.commentIndex === index;
 
-                const commentProfile = getProfile(comment.email);
+                const commentProfile = getProfile(comment.userId);
 
                 return (
                   <div className="comment-box" key={index}>

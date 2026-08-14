@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { collection, getDocs, query, where } from "firebase/firestore";
+import { collection, getDocs } from "firebase/firestore";
 import { db } from "../firebase";
 
 function Directory() {
@@ -9,16 +9,12 @@ function Directory() {
   useEffect(() => {
     const fetchProfiles = async () => {
       try {
-        // V12.0 "Public Internet Launch" fix — this is a public, unguarded
-        // route (no login required), so it must only ever read
-        // explicitly-public profiles. An unfiltered read of this
-        // collection was returning every profile regardless of
-        // visibility (private ones included) — Firestore does not
-        // safely enforce this collection's visibility-based rule for an
-        // unfiltered list query. See tests/homePagePublicReads.test.js.
-        const querySnapshot = await getDocs(
-          query(collection(db, "congoleseProfiles"), where("visibility", "==", "public"))
-        );
+        // V12.0 "Public Profile Privacy Fix" — this is a public, unguarded
+        // route (no login required), so it must read the sanitized
+        // publicCitizenProfiles mirror, never congoleseProfiles directly —
+        // even a visibility=="public" profile there can carry citizenId,
+        // phone, and DOB. See publicCitizenProfiles in firestore.rules.
+        const querySnapshot = await getDocs(collection(db, "publicCitizenProfiles"));
 
         const data = querySnapshot.docs.map((doc) => ({
           id: doc.id,
