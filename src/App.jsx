@@ -2,6 +2,7 @@ import "./App.css";
 import { useEffect, useState } from "react";
 import { BrowserRouter, Routes, Route, Link, Navigate } from "react-router-dom";
 import { LanguageProvider } from "./i18n/LanguageContext";
+import ErrorBoundary from "./components/ErrorBoundary";
 import MobileInit from "./components/mobile/MobileInit";
 import OfflineBanner from "./components/mobile/OfflineBanner";
 import BiometricGate from "./components/mobile/BiometricGate";
@@ -508,6 +509,7 @@ useEffect(() => {
 
 function App() {
   return (
+    <ErrorBoundary>
     <LanguageProvider>
     <BrowserRouter>
       <MobileInit />
@@ -1412,6 +1414,7 @@ function App() {
       </BiometricGate>
     </BrowserRouter>
     </LanguageProvider>
+    </ErrorBoundary>
   );
 }
 

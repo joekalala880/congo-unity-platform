@@ -66,5 +66,18 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<!-- V11.0 Phase 43 — every usage description below matches an
+	     actual, specific feature (see the corresponding src/mobile/*
+	     module); none are speculative. Missing one of these means iOS
+	     crashes the app outright the moment that API is first called,
+	     rather than just denying the permission. -->
+	<key>NSCameraUsageDescription</key>
+	<string>Congo Unity uses your camera to scan verification QR codes and to attach photos to government service applications and reports.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Congo Unity needs access to your photos so you can attach an existing photo to a profile, application, or report.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Congo Unity uses your location, only while the app is open, to help you find nearby hospitals, government offices, legal aid, and other public services. This is always optional.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Congo Unity can use Face ID to lock the app when you're not using it, if you turn this on in Settings.</string>
 </dict>
 </plist>

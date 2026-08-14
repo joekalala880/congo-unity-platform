@@ -53,7 +53,7 @@ describe("draftQueue — enqueue/sync/retry", () => {
   });
 
   it("does not duplicate a draft that already succeeded — retrying a synced draft is a no-op", async () => {
-    const id = await enqueueDraft("testType", { hello: "world" });
+    await enqueueDraft("testType", { hello: "world" });
     let callCount = 0;
     const handler = async () => { callCount += 1; };
 

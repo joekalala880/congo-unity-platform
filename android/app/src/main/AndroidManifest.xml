@@ -22,6 +22,22 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- V11.0 Phase 27/28 — Android App Links. android:host below
+                 is a PLACEHOLDER: this repo has no confirmed production
+                 domain anywhere (see src/mobile/platform.js's
+                 getAppOrigin() comment) — replace it with the real one,
+                 and publish the matching
+                 /.well-known/assetlinks.json on that domain, before this
+                 ships. android:autoVerify requires that file to be live
+                 or Android silently falls back to a disambiguation
+                 dialog instead of opening the app directly. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="REPLACE_WITH_PRODUCTION_DOMAIN" />
+            </intent-filter>
+
         </activity>
 
         <provider
@@ -35,7 +51,15 @@
         </provider>
     </application>
 
-    <!-- Permissions -->
-
+    <!-- V11.0 Phase 43 — each entry matches one specific feature (see
+         src/mobile/*); the installed plugins' own AARs would merge most
+         of these automatically, but they're declared explicitly here so
+         this file is a complete, auditable list of what the app asks
+         for and why, rather than relying on an implicit Gradle merge. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.CAMERA" /> <!-- QR scanning, document/photo capture -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" /> <!-- nearby services, optional -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" /> <!-- push notifications, Android 13+ -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" /> <!-- optional app-lock -->
 </manifest>
