@@ -449,8 +449,19 @@ service cloud.firestore {
           && isValidIdentityFieldChange('registrationDate')
         )
         || (
+          // V10.0 Phase 19 security audit fix: previously any signed-in
+          // user could rewrite ANY other profile's entire `followers`
+          // array to anything (forge fake followers, wipe real ones) —
+          // only the key name was checked, not the diff's content. Now
+          // the only legal change is adding or removing the CALLER's own
+          // email (arrayUnion/arrayRemove — see FollowSystem.jsx), i.e.
+          // a real follow/unfollow of yourself, nothing else.
           isSignedIn()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['followers'])
+          && (
+            request.resource.data.followers == resource.data.get('followers', []).concat([request.auth.token.email])
+            || request.resource.data.followers == resource.data.get('followers', []).removeAll([request.auth.token.email])
+          )
         )
         // Ministry Portal's "Staff Management" goal: a ministry_admin may
         // assign/unassign OTHER users to/from their OWN ministry only.
@@ -2262,8 +2273,25 @@ service cloud.firestore {
       //    type.
       // Either way: to/message are required, and it always starts unread
       // regardless of what's sent.
+      // V10.0 Phase 19 security audit: message/from length caps and a
+      // same-origin-only relatedRoute close off using this collection as
+      // a large-payload / external-link phishing vector. They do NOT
+      // close the deeper gap the audit also found and confirmed real:
+      // for the 11 non-self types below, `to` is any caller-supplied
+      // string with no check that it corresponds to a genuine
+      // relationship (an actual conversation partner, a real job
+      // applicant/employer, an actual event RSVP, etc.) — the schema has
+      // no reference ID (conversationId, jobApplicationId, eventId...) for
+      // rules to validate against, and notifications are addressed by
+      // email rather than uid, so a cheap get()-based fix isn't available
+      // without a broader schema change across every notification-writing
+      // call site. Tracked as a known, documented, NOT-YET-FIXED finding
+      // for that follow-up work, not silently left unstated.
       allow create: if isNonEmptyString(request.resource.data.to)
         && isNonEmptyString(request.resource.data.message)
+        && request.resource.data.message.size() <= 500
+        && (!('from' in request.resource.data) || request.resource.data.from.size() <= 120)
+        && (!('relatedRoute' in request.resource.data) || request.resource.data.relatedRoute.matches('^/.*$'))
         && request.resource.data.read == false
         && request.resource.data.createdAt is timestamp
         && request.resource.data.keys().hasOnly(['to', 'from', 'fromUserId', 'type', 'message', 'relatedRoute', 'read', 'createdAt'])
@@ -5412,6 +5440,16 @@ service cloud.firestore {
     // shape as environmentResources/waterResources. scheduleVerified
     // defaults false and must be explicitly set true by staff who have
     // confirmed the schedule against a real operator/provider.
+    //
+    // V10.0 Phase 19 security audit note: unlike transportOperators/
+    // infrastructureRecords/etc., this collection deliberately uses plain
+    // isMinistryStaffOf('transport') rather than isProvincialStaffOf() —
+    // a route is frequently inter-provincial (e.g. a Kinshasa <-> Kongo
+    // Central intercity line), so pinning it to one staffer's
+    // provinceScope doesn't fit the data model the way it does for a
+    // single-location physical asset. This is an intentional scope
+    // boundary, confirmed during the full V10.0 security audit, not an
+    // oversight.
     function isValidTransportMode() {
       return request.resource.data.mode in ['bus', 'minibus', 'rail', 'ferry', 'taxi'];
     }
