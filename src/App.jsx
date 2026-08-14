@@ -144,6 +144,8 @@ import CreateScholarship from "./pages/CreateScholarship";
 import DirectMessages from "./pages/DirectMessages";
 import AIAssistant from "./pages/AIAssistant";
 import QRScanner from "./pages/QRScanner";
+import NearbyServices from "./pages/NearbyServices";
+import EmergencyMode from "./pages/EmergencyMode";
 import CongoMap from "./pages/CongoMap";
 import Languages from "./pages/Languages";
 import Notifications from "./pages/Notifications";
@@ -773,6 +775,8 @@ function App() {
             </ProtectedRoute>
           }
         />
+        <Route path="/nearby" element={<NearbyServices />} />
+        <Route path="/emergency" element={<EmergencyMode />} />
         <Route
           path="/notifications"
           element={

@@ -1,0 +1,29 @@
+.emergency-mode__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+
+.emergency-mode__action {
+  padding: 0.75rem 1.25rem;
+  border-radius: 8px;
+  background: #b3261e;
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.emergency-mode__hotlines {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.emergency-mode__hotlines li {
+  padding: 0.75rem;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-radius: 8px;
+}

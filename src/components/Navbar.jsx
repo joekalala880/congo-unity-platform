@@ -139,6 +139,8 @@ function Navbar() {
           {user && <Link to="/crisis/report" onClick={closeMenu}>Report a Crisis</Link>}
           <Link to="/crisis/missing-persons" onClick={closeMenu}>Missing Persons</Link>
           <Link to="/crisis/resources" onClick={closeMenu}>Emergency Resources</Link>
+          <Link to="/nearby" onClick={closeMenu}>Nearby Services</Link>
+          <Link to="/emergency" onClick={closeMenu}>Emergency Mode</Link>
           <Link to="/health" onClick={closeMenu}>Health Platform</Link>
           {user && <Link to="/patient-portal" onClick={closeMenu}>My Health Profile</Link>}
           {user && <Link to="/health/appointments" onClick={closeMenu}>Medical Appointments</Link>}
