@@ -2,6 +2,9 @@ import "./App.css";
 import { useEffect, useState } from "react";
 import { BrowserRouter, Routes, Route, Link, Navigate } from "react-router-dom";
 import { LanguageProvider } from "./i18n/LanguageContext";
+import MobileInit from "./components/mobile/MobileInit";
+import OfflineBanner from "./components/mobile/OfflineBanner";
+import BiometricGate from "./components/mobile/BiometricGate";
 import { collection, getDocs } from "firebase/firestore";
 import { db } from "./firebase";
 
@@ -139,6 +142,7 @@ import CreateScholarship from "./pages/CreateScholarship";
 
 import DirectMessages from "./pages/DirectMessages";
 import AIAssistant from "./pages/AIAssistant";
+import QRScanner from "./pages/QRScanner";
 import CongoMap from "./pages/CongoMap";
 import Languages from "./pages/Languages";
 import Notifications from "./pages/Notifications";
@@ -506,7 +510,10 @@ function App() {
   return (
     <LanguageProvider>
     <BrowserRouter>
+      <MobileInit />
+      <OfflineBanner />
       <Navbar />
+      <BiometricGate>
       <Routes>
         <Route path="/" element={<Home />} />
 
@@ -753,6 +760,14 @@ function App() {
           element={
             <ProtectedRoute>
               <AIAssistant />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/scan"
+          element={
+            <ProtectedRoute>
+              <QRScanner />
             </ProtectedRoute>
           }
         />
@@ -1394,6 +1409,7 @@ function App() {
           }
         />
       </Routes>
+      </BiometricGate>
     </BrowserRouter>
     </LanguageProvider>
   );

@@ -205,6 +205,7 @@ function Navbar() {
               {unreadCount > 0 && <span className="navbar-notif-badge">{unreadCount > 99 ? "99+" : unreadCount}</span>}
             </Link>
             <Link to="/assistant" onClick={closeMenu}>{t("nav_assistant")}</Link>
+            <Link to="/scan" onClick={closeMenu}>Scan QR Code</Link>
             <Link to="/dashboard" onClick={closeMenu}>{t("nav_dashboard")}</Link>
             <button className="navbar-logout" onClick={handleLogout}>
               {t("nav_logout")}

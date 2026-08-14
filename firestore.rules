@@ -2334,6 +2334,34 @@ service cloud.firestore {
       allow delete: if isAdmin() || (isSignedIn() && resource.data.to == request.auth.token.email);
     }
 
+    // ---------- pushTokens (V11.0 Phase 6) ----------
+    // Doc ID is the device push token itself — a device re-registering
+    // just overwrites its own doc, no query needed to find-then-update.
+    // Strictly self-service: a user can only ever create/read/delete a
+    // token doc where userId == their own uid, and can never write
+    // anyone else's. Nothing server-side reads this except this app's
+    // own future push-send logic (not built this pass — no Cloud
+    // Functions exist yet to actually dispatch a push using these).
+    match /pushTokens/{tokenId} {
+      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && request.resource.data.userId == request.auth.uid
+        && isNonEmptyString(request.resource.data.token)
+        && request.resource.data.platform in ['ios', 'android']
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly(['userId', 'token', 'platform', 'createdAt', 'updatedAt']);
+
+      allow update: if isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.token == resource.data.token
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['updatedAt', 'platform']);
+
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+
     // ---------- savedItems ----------
     match /savedItems/{itemId} {
       allow read: if isSignedIn() && resource.data.userEmail == request.auth.token.email;

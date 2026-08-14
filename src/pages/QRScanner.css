@@ -1,0 +1,17 @@
+.qrscan-panel {
+  max-width: 420px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.qrscan-button {
+  width: 100%;
+  padding: 18px;
+  font-size: 16px;
+}
+
+.qrscan-note {
+  margin-top: 16px;
+  font-size: 13px;
+  color: #9a8f7c;
+}
