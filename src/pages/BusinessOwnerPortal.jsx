@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs, query, where } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { listMyRegistrations } from "../services/businessRegistryService";
 import { listMyBusinesses } from "../services/businessesService";
@@ -112,7 +112,13 @@ function BusinessOwnerPortal() {
     setSearchingStaff(true);
     setStaffMatches([]);
     try {
-      const snap = await getDocs(collection(db, "congoleseProfiles"));
+      // V12.0 "Public Internet Launch" fix — an unfiltered read here
+      // returns every profile regardless of visibility to any signed-in
+      // business owner (see Directory.jsx). Non-public citizens won't
+      // surface in this search, an accepted trade-off for this feature.
+      const snap = await getDocs(
+        query(collection(db, "congoleseProfiles"), where("visibility", "==", "public"))
+      );
       const needle = staffSearch.trim().toLowerCase();
       const found = snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))

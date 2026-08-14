@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs, query, where } from "firebase/firestore";
 import { db } from "../firebase";
 import { addStartupStaff, listStartupStaff, setStartupStaffStatus } from "../services/startupStaffService";
 
@@ -34,7 +34,13 @@ function StartupStaffManager({ startup, owner }) {
     setMatches([]);
     setError("");
     try {
-      const snap = await getDocs(collection(db, "congoleseProfiles"));
+      // V12.0 "Public Internet Launch" fix — an unfiltered read here
+      // returns every profile regardless of visibility to any signed-in
+      // startup owner (see Directory.jsx). Non-public citizens won't
+      // surface in this search, an accepted trade-off for this feature.
+      const snap = await getDocs(
+        query(collection(db, "congoleseProfiles"), where("visibility", "==", "public"))
+      );
       const needle = search.trim().toLowerCase();
       const found = snap.docs
         .map((d) => ({ id: d.id, ...d.data() }))

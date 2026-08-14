@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { onAuthStateChanged } from "firebase/auth";
-import { collection, getDocs } from "firebase/firestore";
+import { collection, getDocs, query, where } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import Avatar from "../components/Avatar";
 import VerificationBadge from "../components/identity/VerificationBadge";
@@ -91,7 +91,14 @@ function DirectMessages() {
 
     (async () => {
       try {
-        const snapshot = await getDocs(collection(db, "congoleseProfiles"));
+        // V12.0 "Public Internet Launch" fix — an unfiltered read here
+        // returns every profile regardless of visibility to any signed-in
+        // citizen (see Directory.jsx). Existing conversation partners who
+        // aren't public fall back to "Unknown user" via profileName()
+        // below rather than leaking their data to every other citizen.
+        const snapshot = await getDocs(
+          query(collection(db, "congoleseProfiles"), where("visibility", "==", "public"))
+        );
         const map = {};
         snapshot.docs.forEach((d) => {
           map[d.id] = { id: d.id, ...d.data() };
