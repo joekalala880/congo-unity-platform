@@ -2362,6 +2362,19 @@ service cloud.firestore {
       allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
     }
 
+    // ---------- V12.0 Phase 9: AI usage logs ----------
+    // Written ONLY by api/ai-assistant.js via the Firebase Admin SDK,
+    // which is not subject to these rules at all — this block exists to
+    // block a client from writing FAKE usage logs directly (there is no
+    // legitimate client-side writer), and to scope reads to admins only.
+    // Deliberately holds no message content (see api/ai-assistant.js) —
+    // "add AI usage logging without logging sensitive payloads" means the
+    // payload itself is never written here in the first place.
+    match /aiUsageLogs/{logId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // ---------- savedItems ----------
     match /savedItems/{itemId} {
       allow read: if isSignedIn() && resource.data.userEmail == request.auth.token.email;

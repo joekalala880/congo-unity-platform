@@ -1,6 +1,6 @@
 import { initializeApp, cert, getApps } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
-import { getFirestore } from "firebase-admin/firestore";
+import { getFirestore, FieldValue } from "firebase-admin/firestore";
 
 // Vercel serverless function (Node runtime), deployed alongside the Vite
 // frontend at /api/ai-assistant — same shape as api/cloudinary-sign.js:
@@ -100,6 +100,16 @@ async function buildUserContext(db, uid, email) {
   ].join("\n");
 }
 
+// V12.0 Phase 9 — usage/error volume only, for abuse and reliability
+// monitoring (Phase 22/23). Never the message text, reply text, or any
+// field from buildUserContext's output. Fire-and-forget: a logging
+// failure must never fail or slow down the user's actual request.
+function logAiUsage(db, { uid, outcome, hadAction }) {
+  db.collection("aiUsageLogs")
+    .add({ uid, outcome, hadAction: Boolean(hadAction), createdAt: FieldValue.serverTimestamp() })
+    .catch((err) => console.error("Failed to write AI usage log:", err));
+}
+
 export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS");
@@ -187,6 +197,7 @@ export default async function handler(req, res) {
 
     if (!response.ok) {
       console.error("Anthropic API error:", response.status, await response.text());
+      logAiUsage(db, { uid: decodedToken.uid, outcome: "upstream_error" });
       res.status(502).json({ error: "The AI Assistant couldn't respond right now. Please try again." });
       return;
     }
@@ -202,12 +213,14 @@ export default async function handler(req, res) {
       ? ALLOWED_ACTIONS.find((a) => a.key === actionMatch[1].toLowerCase()) || null
       : null;
 
+    logAiUsage(db, { uid: decodedToken.uid, outcome: "success", hadAction: Boolean(suggestedAction) });
     res.status(200).json({
       reply,
       suggestedAction: suggestedAction ? { label: suggestedAction.label, route: suggestedAction.route } : null,
     });
   } catch (err) {
     console.error("AI Assistant request failed:", err);
+    logAiUsage(getFirestore(app), { uid: decodedToken.uid, outcome: "exception" });
     res.status(500).json({ error: "We couldn't process that request right now. Please try again." });
   }
 }

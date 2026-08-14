@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, it } from "vitest";
 import { initializeTestEnvironment, assertFails, assertSucceeds } from "@firebase/rules-unit-testing";
-import { doc, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { addDoc, collection, doc, getDocs, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 
 /**
  * Firebase Emulator tests for the V10.0 Phase 19 full security audit
@@ -27,6 +27,9 @@ const ATTACKER_EMAIL = "secattacker@example.com";
 
 const OTHER_UID = "sec-other-1";
 const OTHER_EMAIL = "secother@example.com";
+
+const ADMIN_UID = "sec-admin-1";
+const ADMIN_EMAIL = "secadmin@example.com";
 
 beforeAll(async () => {
   testEnv = await initializeTestEnvironment({
@@ -59,6 +62,10 @@ beforeEach(async () => {
     await setDoc(doc(db, "congoleseProfiles", OTHER_UID), {
       firstName: "Other", lastName: "User", email: OTHER_EMAIL,
       role: null, status: "verified", followers: [],
+    });
+    await setDoc(doc(db, "congoleseProfiles", ADMIN_UID), {
+      firstName: "Admin", lastName: "User", email: ADMIN_EMAIL,
+      role: "admin", status: "verified", followers: [],
     });
   });
 });
@@ -191,5 +198,53 @@ describe("notifications — payload hardening", () => {
         createdAt: serverTimestamp(),
       })
     );
+  });
+});
+
+// V12.0 Phase 9 — AI usage logs are written server-side only (Admin SDK,
+// api/ai-assistant.js), never carry message/reply content, and must not
+// be writable by any client — this proves both halves of that boundary.
+describe("aiUsageLogs — server-write-only, admin-read-only", () => {
+  it("no signed-in client can create an AI usage log directly", async () => {
+    const attacker = testEnv.authenticatedContext(ATTACKER_UID, { email: ATTACKER_EMAIL });
+    await assertFails(
+      addDoc(collection(attacker.firestore(), "aiUsageLogs"), {
+        uid: ATTACKER_UID,
+        outcome: "success",
+        hadAction: false,
+        createdAt: serverTimestamp(),
+      })
+    );
+  });
+
+  it("an anonymous client cannot create an AI usage log", async () => {
+    const anon = testEnv.unauthenticatedContext();
+    await assertFails(
+      addDoc(collection(anon.firestore(), "aiUsageLogs"), {
+        uid: "nobody",
+        outcome: "success",
+        createdAt: serverTimestamp(),
+      })
+    );
+  });
+
+  it("a non-admin signed-in user cannot read AI usage logs", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await addDoc(collection(context.firestore(), "aiUsageLogs"), {
+        uid: VICTIM_UID, outcome: "success", hadAction: false, createdAt: serverTimestamp(),
+      });
+    });
+    const attacker = testEnv.authenticatedContext(ATTACKER_UID, { email: ATTACKER_EMAIL });
+    await assertFails(getDocs(collection(attacker.firestore(), "aiUsageLogs")));
+  });
+
+  it("an admin can read AI usage logs", async () => {
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+      await addDoc(collection(context.firestore(), "aiUsageLogs"), {
+        uid: VICTIM_UID, outcome: "success", hadAction: false, createdAt: serverTimestamp(),
+      });
+    });
+    const admin = testEnv.authenticatedContext(ADMIN_UID, { email: ADMIN_EMAIL });
+    await assertSucceeds(getDocs(collection(admin.firestore(), "aiUsageLogs")));
   });
 });
