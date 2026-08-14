@@ -101,6 +101,35 @@ function Navbar() {
       </button>
 
       <div className={`nav-links${menuOpen ? " open" : ""}`}>
+        {user === null ? (
+          // V12.0 "Public Internet Launch" — a curated, marketing-quality
+          // nav for a fully anonymous visitor, instead of the full
+          // authenticated mega-menu below (which surfaces dozens of "My
+          // X"-adjacent items even to signed-out visitors today). This is
+          // presentation only — every one of these routes was already
+          // reachable and already publicly-rules-safe before this change;
+          // nothing here widens access, it only curates what a first-time
+          // visitor sees. Once signed in, the full nav below takes over.
+          <>
+            <Link to="/" onClick={closeMenu}>{t("nav_home")}</Link>
+            <Link to="/government/services" onClick={closeMenu}>Government Services</Link>
+            <Link to="/jobs" onClick={closeMenu}>Jobs</Link>
+            <Link to="/businesses" onClick={closeMenu}>Businesses</Link>
+            <Link to="/education" onClick={closeMenu}>Education</Link>
+            <Link to="/health" onClick={closeMenu}>Health Resources</Link>
+            <Link to="/agriculture" onClick={closeMenu}>Agriculture</Link>
+            <Link to="/infrastructure" onClick={closeMenu}>Infrastructure</Link>
+            <Link to="/legal-aid" onClick={closeMenu}>Legal Aid</Link>
+            <Link to="/news" onClick={closeMenu}>News</Link>
+            <Link to="/events" onClick={closeMenu}>Events</Link>
+            <Link to="/about" onClick={closeMenu}>About</Link>
+            <Link to="/help" onClick={closeMenu}>Help</Link>
+            <Link to="/login" onClick={closeMenu}>{t("nav_login")}</Link>
+            <Link to="/register" onClick={closeMenu} className="navbar-cta">{t("nav_register")}</Link>
+            <LanguageSwitcher />
+          </>
+        ) : (
+        <>
         <Link to="/" onClick={closeMenu}>{t("nav_home")}</Link>
 
         <NavGroup label={t("nav_community")} id="community" openGroup={openGroup} setOpenGroup={setOpenGroup}>
@@ -205,26 +234,19 @@ function Navbar() {
           <Link to="/admin/registry" onClick={closeMenu}>Registry Admin Dashboard</Link>
         )}
 
-        {user ? (
-          <>
-            <Link to="/notifications" onClick={closeMenu} className="navbar-notifications">
-              {t("nav_notifications")}
-              {unreadCount > 0 && <span className="navbar-notif-badge">{unreadCount > 99 ? "99+" : unreadCount}</span>}
-            </Link>
-            <Link to="/assistant" onClick={closeMenu}>{t("nav_assistant")}</Link>
-            <Link to="/scan" onClick={closeMenu}>Scan QR Code</Link>
-            <Link to="/dashboard" onClick={closeMenu}>{t("nav_dashboard")}</Link>
-            <button className="navbar-logout" onClick={handleLogout}>
-              {t("nav_logout")}
-            </button>
-          </>
-        ) : (
-          <>
-            <Link to="/login" onClick={closeMenu}>{t("nav_login")}</Link>
-            <Link to="/register" onClick={closeMenu}>{t("nav_register")}</Link>
-          </>
-        )}
+        <Link to="/notifications" onClick={closeMenu} className="navbar-notifications">
+          {t("nav_notifications")}
+          {unreadCount > 0 && <span className="navbar-notif-badge">{unreadCount > 99 ? "99+" : unreadCount}</span>}
+        </Link>
+        <Link to="/assistant" onClick={closeMenu}>{t("nav_assistant")}</Link>
+        <Link to="/scan" onClick={closeMenu}>Scan QR Code</Link>
+        <Link to="/dashboard" onClick={closeMenu}>{t("nav_dashboard")}</Link>
+        <button className="navbar-logout" onClick={handleLogout}>
+          {t("nav_logout")}
+        </button>
         <LanguageSwitcher />
+        </>
+        )}
       </div>
     </nav>
   );
