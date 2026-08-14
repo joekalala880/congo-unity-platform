@@ -4,6 +4,7 @@ import {
   EmailAuthProvider,
   onAuthStateChanged,
   reauthenticateWithCredential,
+  signOut,
   updatePassword,
 } from "firebase/auth";
 import {
@@ -142,6 +143,74 @@ function NotificationPreferencesCard({ profileId, profile, onSaved }) {
       </button>
       {status === "done" && <p className="register-form__success" role="status">Preferences saved.</p>}
       {status === "error" && <p className="register-form__error" role="alert">Couldn't save. Please try again.</p>}
+    </div>
+  );
+}
+
+const PRIVILEGED_ROLES = ["admin", "embassy_officer", "embassy_supervisor"];
+
+// V12.0 Phase 8 — Account Security Center. Deliberately does NOT show a
+// list of "active sessions/devices": the Firebase Auth JS SDK has no API
+// that exposes that (it's not a UI gap, the data doesn't exist to show
+// on this stack) — a fabricated device list would be worse than none.
+// What it CAN honestly offer: password change (via ChangePasswordCard,
+// already on this page), a single sign-out, suspicious-activity guidance,
+// and an extra reminder for accounts that hold elevated platform access.
+function SecurityCenterCard({ user, profile }) {
+  const [signingOut, setSigningOut] = useState(false);
+  const isPrivileged =
+    PRIVILEGED_ROLES.includes(profile?.role) || Boolean(profile?.ministryRole) || Boolean(profile?.registryRole);
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      await signOut(auth);
+    } catch (err) {
+      console.error("Sign out failed:", err);
+      setSigningOut(false);
+    }
+  };
+
+  return (
+    <div className="card">
+      <h3>Account Security</h3>
+      <p>Signed in as <strong>{user.email}</strong>.</p>
+
+      <p>
+        This app can't show a list of your active devices or sessions — Firebase
+        Authentication (which handles sign-in for Congo Unity) doesn't expose that
+        information to the app itself. If you sign out below, only this device is
+        affected; other signed-in devices stay signed in until they also sign out
+        or their session expires on its own.
+      </p>
+
+      <button type="button" onClick={handleSignOut} disabled={signingOut}>
+        {signingOut ? "Signing out…" : "Sign Out of This Device"}
+      </button>
+
+      <h4 style={{ marginTop: "1.25rem" }}>Notice something wrong?</h4>
+      <p>
+        If you see activity on your account you don't recognize, change your password
+        above immediately, then use <Link to="/help">Help Center</Link> to report it.
+      </p>
+
+      {isPrivileged && (
+        <div
+          style={{
+            marginTop: "1rem",
+            padding: "0.75rem 1rem",
+            borderRadius: "8px",
+            background: "rgba(255, 193, 7, 0.15)",
+            border: "1px solid rgba(255, 193, 7, 0.4)",
+            fontSize: "0.92rem",
+          }}
+        >
+          Your account has elevated platform access (admin, embassy, ministry, or
+          registry staff). Use a strong, unique password, never share your login,
+          and report anything suspicious right away — a compromised privileged
+          account can affect other citizens' data, not just your own.
+        </div>
+      )}
     </div>
   );
 }
@@ -307,6 +376,7 @@ function Settings() {
         <section className="settings-section">
           <h2>Account</h2>
           <div className="cards">
+            <SecurityCenterCard user={user} profile={profile} />
             <ChangePasswordCard user={user} />
 
             {profileId && profile && (

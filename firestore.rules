@@ -426,7 +426,21 @@ service cloud.firestore {
         // V9.0 Phase 23: same self-assignment closure for provinceScope —
         // a brand-new signup must not be able to stuff a province
         // jurisdiction onto their own first-ever profile.
-        && !('provinceScope' in request.resource.data);
+        && !('provinceScope' in request.resource.data)
+        // V12.0 Phase 4/5 audit fix: citizenId/memberNumber/registrationDate
+        // are meant to be set once, later, by generateCitizenIdentity()
+        // (src/services/identityService.js) — never present on a brand-new
+        // profile document. Without this, a signup could stuff a
+        // self-chosen citizenId into their own first-ever profile, which
+        // identityDocuments/serviceApplications/nationalRegistry/
+        // vehicleRegistry's create rules all cross-check against this same
+        // field, so a spoofed value here could poison those downstream
+        // checks. isValidIdentityFieldChange already protects these three
+        // fields from being CHANGED later; this closes the same door at
+        // the point of first creation.
+        && !('citizenId' in request.resource.data)
+        && !('memberNumber' in request.resource.data)
+        && !('registrationDate' in request.resource.data);
 
       // Admins may change anything (status, role, verification, etc).
       // Otherwise: the profile owner may edit their own contact/bio fields,
@@ -1159,7 +1173,7 @@ service cloud.firestore {
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.email == request.auth.token.email
         && request.resource.data.citizenId
-             == get(/databases/$(database)/documents/congoleseProfiles/$(request.auth.uid)).data.citizenId
+             == get(/databases/$(database)/documents/congoleseProfiles/$(request.auth.uid)).data.get('citizenId', null)
         && isValidDocumentTypeSubmit()
         && isNonEmptyString(request.resource.data.cloudinaryPublicId)
         && isNonEmptyString(request.resource.data.fileType)
@@ -1388,7 +1402,7 @@ service cloud.firestore {
         && request.resource.data.applicantUserId == request.auth.uid
         && request.resource.data.applicantEmail == request.auth.token.email
         && request.resource.data.citizenId
-             == get(/databases/$(database)/documents/congoleseProfiles/$(request.auth.uid)).data.citizenId
+             == get(/databases/$(database)/documents/congoleseProfiles/$(request.auth.uid)).data.get('citizenId', null)
         && isValidServiceType()
         && isValidLicenseReference()
         && isValidPassportReference()
@@ -1859,7 +1873,7 @@ service cloud.firestore {
       allow create: if canStaffCitizenRegistry()
         && request.resource.data.citizenId == citizenId
         && isNonEmptyString(request.resource.data.userId)
-        && get(/databases/$(database)/documents/congoleseProfiles/$(request.resource.data.userId)).data.citizenId == citizenId
+        && get(/databases/$(database)/documents/congoleseProfiles/$(request.resource.data.userId)).data.get('citizenId', null) == citizenId
         && request.resource.data.status == 'active'
         && request.resource.data.createdAt is timestamp
         && request.resource.data.updatedAt is timestamp
@@ -1988,7 +2002,7 @@ service cloud.firestore {
         && request.resource.data.year is int
         && isNonEmptyString(request.resource.data.ownerUserId)
         && isNonEmptyString(request.resource.data.ownerCitizenId)
-        && get(/databases/$(database)/documents/congoleseProfiles/$(request.resource.data.ownerUserId)).data.citizenId == request.resource.data.ownerCitizenId
+        && get(/databases/$(database)/documents/congoleseProfiles/$(request.resource.data.ownerUserId)).data.get('citizenId', null) == request.resource.data.ownerCitizenId
         && request.resource.data.status == 'active'
         && request.resource.data.createdAt is timestamp
         && request.resource.data.updatedAt is timestamp

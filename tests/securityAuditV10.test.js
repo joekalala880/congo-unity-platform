@@ -248,3 +248,100 @@ describe("aiUsageLogs — server-write-only, admin-read-only", () => {
     await assertSucceeds(getDocs(collection(admin.firestore(), "aiUsageLogs")));
   });
 });
+
+// V12.0 Phase 4/5 — before this fix, identityDocuments/serviceApplications'
+// create rules compared request.resource.data.citizenId against a BARE
+// (unsafe) `.data.citizenId` dot-access on the caller's own profile. For
+// any citizen whose profile predates generateCitizenIdentity() running
+// (i.e. citizenId not yet a field on that document at all), that bare
+// access throws a rules evaluation error rather than a clean comparison —
+// so a wholly legitimate, correctly-shaped request would fail with
+// permission-denied instead of succeeding. Fixed to use the same
+// `.get(field, default)` safe-accessor pattern already established for
+// congoleseProfiles.ministryRole/ministryCode elsewhere in this file.
+describe("identityDocuments — citizenId-absent profile no longer breaks create", () => {
+  const NEW_CITIZEN_UID = "sec-new-citizen-1";
+  const NEW_CITIZEN_EMAIL = "secnewcitizen@example.com";
+
+  beforeEach(async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      // Deliberately NO citizenId field at all — simulates a profile that
+      // predates identity-number generation.
+      await setDoc(doc(ctx.firestore(), "congoleseProfiles", NEW_CITIZEN_UID), {
+        firstName: "New", lastName: "Citizen", email: NEW_CITIZEN_EMAIL,
+        role: "citizen", status: "pending_verification",
+      });
+    });
+  });
+
+  it("a citizen with no citizenId on their profile can still submit an identity document (citizenId omitted)", async () => {
+    const citizen = testEnv.authenticatedContext(NEW_CITIZEN_UID, { email: NEW_CITIZEN_EMAIL });
+    await assertSucceeds(
+      addDoc(collection(citizen.firestore(), "identityDocuments"), {
+        userId: NEW_CITIZEN_UID,
+        citizenId: null,
+        email: NEW_CITIZEN_EMAIL,
+        documentType: "national_id",
+        cloudinaryPublicId: "identityDocuments/sec-new-citizen-1/abc123",
+        fileType: "image/jpeg",
+        fileSize: 1024,
+        status: "draft",
+        submittedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        reviewerId: null,
+        reviewedAt: null,
+      })
+    );
+  });
+
+  it("a citizen still cannot spoof a citizenId that doesn't match their (absent) profile value", async () => {
+    const citizen = testEnv.authenticatedContext(NEW_CITIZEN_UID, { email: NEW_CITIZEN_EMAIL });
+    await assertFails(
+      addDoc(collection(citizen.firestore(), "identityDocuments"), {
+        userId: NEW_CITIZEN_UID,
+        citizenId: "CU-2026-999999",
+        email: NEW_CITIZEN_EMAIL,
+        documentType: "national_id",
+        cloudinaryPublicId: "identityDocuments/sec-new-citizen-1/abc123",
+        fileType: "image/jpeg",
+        fileSize: 1024,
+        status: "draft",
+        submittedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        reviewerId: null,
+        reviewedAt: null,
+      })
+    );
+  });
+});
+
+// V12.0 Phase 4/5 — congoleseProfiles create previously blocked
+// ministryCode/ministryRole/registryRole/provinceScope from being set on
+// a brand-new profile, but not citizenId/memberNumber/registrationDate —
+// a signup could stuff a self-chosen citizenId into their own first-ever
+// profile document.
+describe("congoleseProfiles — citizenId/memberNumber/registrationDate blocked at create", () => {
+  const SELF_ID_UID = "sec-selfid-1";
+  const SELF_ID_EMAIL = "secselfid@example.com";
+
+  it("a new signup cannot set their own citizenId", async () => {
+    const attacker = testEnv.authenticatedContext(SELF_ID_UID, { email: SELF_ID_EMAIL });
+    await assertFails(
+      setDoc(doc(attacker.firestore(), "congoleseProfiles", SELF_ID_UID), {
+        userId: SELF_ID_UID, email: SELF_ID_EMAIL, firstName: "Self", lastName: "Id",
+        role: "citizen", status: "pending_verification",
+        citizenId: "CU-2026-000001",
+      })
+    );
+  });
+
+  it("a normal signup with no identity fields still succeeds", async () => {
+    const citizen = testEnv.authenticatedContext(SELF_ID_UID, { email: SELF_ID_EMAIL });
+    await assertSucceeds(
+      setDoc(doc(citizen.firestore(), "congoleseProfiles", SELF_ID_UID), {
+        userId: SELF_ID_UID, email: SELF_ID_EMAIL, firstName: "Self", lastName: "Id",
+        role: "citizen", status: "pending_verification",
+      })
+    );
+  });
+});
