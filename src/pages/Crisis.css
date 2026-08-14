@@ -23,6 +23,15 @@
   margin-bottom: 20px;
 }
 
+.crisiscenter-cached-notice {
+  padding: 0.6rem 0.9rem;
+  margin-bottom: 1rem;
+  border-radius: 8px;
+  background: rgba(255, 193, 7, 0.15);
+  border: 1px solid rgba(255, 193, 7, 0.4);
+  font-size: 0.9rem;
+}
+
 .crisiscenter-filters input[type="text"],
 .crisiscenter-filters select {
   padding: 10px 12px;

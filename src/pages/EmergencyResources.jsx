@@ -1,7 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { listActiveEmergencyResources } from "../services/emergencyResourcesService";
 import { RESOURCE_TYPES, resourceTypeLabel } from "../services/crisisTypes";
+import { loadDirectoryWithFallback } from "../mobile/offlineCache";
 import "./Crisis.css";
+
+const CACHE_KEY = "emergencyResources";
+
+function minutesSince(timestamp) {
+  return Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
+}
 
 function EmergencyResources() {
   const [resources, setResources] = useState([]);
@@ -10,14 +17,16 @@ function EmergencyResources() {
   const [search, setSearch] = useState("");
   const [typeFilter, setTypeFilter] = useState("all");
   const [province, setProvince] = useState("");
+  const [cacheInfo, setCacheInfo] = useState(null);
 
   useEffect(() => {
     (async () => {
       setLoading(true);
       setError("");
       try {
-        const data = await listActiveEmergencyResources();
-        setResources(data);
+        const result = await loadDirectoryWithFallback(CACHE_KEY, listActiveEmergencyResources);
+        setResources(result.items);
+        setCacheInfo(result.isCached ? { cachedAt: result.cachedAt } : null);
       } catch (err) {
         console.error("Failed to load emergency resources:", err);
         setError("We couldn't load emergency resources right now. Please try again.");
@@ -54,6 +63,12 @@ function EmergencyResources() {
           {RESOURCE_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
         </select>
       </div>
+
+      {cacheInfo && (
+        <p className="crisiscenter-cached-notice" role="status">
+          Showing cached data from {minutesSince(cacheInfo.cachedAt)} minute(s) ago — you're offline, so this may not be current.
+        </p>
+      )}
 
       {error && <p className="register-form__error" role="alert">{error}</p>}
 
