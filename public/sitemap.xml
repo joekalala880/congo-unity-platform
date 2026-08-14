@@ -37,4 +37,8 @@
   <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/marketplace</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
   <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/procurement</loc><changefreq>weekly</changefreq><priority>0.5</priority></url>
   <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/culture</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/help</loc><changefreq>monthly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/privacy</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/terms</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/ai-disclosure</loc><changefreq>monthly</changefreq><priority>0.3</priority></url>
 </urlset>

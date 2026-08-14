@@ -2,6 +2,7 @@ import { useState } from "react";
 import { doc, setDoc } from "firebase/firestore";
 import { createUserWithEmailAndPassword } from "firebase/auth";
 import { db, auth } from "../firebase";
+import { Link } from "react-router-dom";
 import { useProfilePhotoUpload } from "../hooks/useProfilePhotoUpload";
 import ProfilePhotoField from "../components/ProfilePhotoField";
 
@@ -187,6 +188,11 @@ function Register() {
             onRemove={photo.removeFile}
           />
         </div>
+
+        <p style={{ fontSize: "0.85rem" }}>
+          By registering, you agree to Congo Unity's <Link to="/terms">Terms of Use</Link> and{" "}
+          <Link to="/privacy">Privacy Policy</Link>.
+        </p>
 
         <button type="submit" disabled={isSubmitting}>
           {submitLabel}

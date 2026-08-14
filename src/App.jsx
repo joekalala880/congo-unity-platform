@@ -151,6 +151,9 @@ import NotFound from "./pages/NotFound";
 import MySupportTickets from "./pages/MySupportTickets";
 import AdminSupportTickets from "./pages/AdminSupportTickets";
 import ProtectedSupportStaff from "./components/ProtectedSupportStaff";
+import PrivacyPolicy from "./pages/PrivacyPolicy";
+import TermsOfUse from "./pages/TermsOfUse";
+import AIDisclosure from "./pages/AIDisclosure";
 import CongoMap from "./pages/CongoMap";
 import Languages from "./pages/Languages";
 import Notifications from "./pages/Notifications";
@@ -1156,6 +1159,9 @@ function App() {
         <Route path="/languages" element={<Languages />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/help" element={<HelpSupport />} />
+        <Route path="/privacy" element={<PrivacyPolicy />} />
+        <Route path="/terms" element={<TermsOfUse />} />
+        <Route path="/ai-disclosure" element={<AIDisclosure />} />
         <Route
           path="/support/tickets"
           element={

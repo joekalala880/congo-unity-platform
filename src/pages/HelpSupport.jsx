@@ -64,6 +64,9 @@ const TOPICS = [
     title: "Privacy & Security",
     items: [
       { label: "Account security", to: "/settings" },
+      { label: "Privacy Policy", to: "/privacy" },
+      { label: "Terms of Use", to: "/terms" },
+      { label: "AI Disclosure", to: "/ai-disclosure" },
       { label: "Report a security concern", to: "/support/tickets" },
     ],
   },

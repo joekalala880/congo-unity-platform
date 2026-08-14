@@ -91,7 +91,7 @@ function AIAssistant() {
       <p className="ai-disclaimer">
         General guidance based on your own account data and platform navigation only — not official
         Democratic Republic of the Congo government advice. Always confirm official requirements, fees,
-        and deadlines on the relevant service page.
+        and deadlines on the relevant service page. <Link to="/ai-disclosure">Learn more</Link>.
       </p>
 
       {error && <p className="register-form__error" role="alert">{error}</p>}
