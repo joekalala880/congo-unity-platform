@@ -15,6 +15,7 @@ import {
 import { listMyCertificates } from "../services/policeClearanceService";
 import { listMyLicenses as listMyBusinessLicenses } from "../services/businessLicensesService";
 import { LICENSE_STATUS_LABELS } from "../services/businessLicenseTypes";
+import { getAppOrigin } from "../mobile/platform";
 import QRCodeDisplay from "../components/identity/QRCodeDisplay";
 // Reuses the disclaimer + top-links styles already defined for
 // GovernmentServices/GovernmentServicesDashboard rather than redefining
@@ -380,7 +381,7 @@ function DocumentWallet() {
                 <p className="wallet-card-meta">Expires {currentCertificate.expirationDate}</p>
                 {currentCertificate.status === "active" && (
                   <QRCodeDisplay
-                    value={`${window.location.origin}/verify/police-clearance/${currentCertificate.certificateNumber}`}
+                    value={`${getAppOrigin()}/verify/police-clearance/${currentCertificate.certificateNumber}`}
                     size={100}
                   />
                 )}

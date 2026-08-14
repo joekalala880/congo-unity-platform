@@ -6,6 +6,7 @@ import { collection, query, where, getDocs } from "firebase/firestore";
 import { DEFAULT_AVATAR } from "../components/defaultAvatar";
 import { useIdentity } from "../hooks/useIdentity";
 import { getVerificationUrl } from "../services/identityService";
+import { getAppOrigin } from "../mobile/platform";
 import QRCodeDisplay from "../components/identity/QRCodeDisplay";
 import VerificationBadge from "../components/identity/VerificationBadge";
 import "./Profile.css";
@@ -47,7 +48,7 @@ function Profile() {
 
   const { identity, generating, error: identityError } = useIdentity(profileId, profile);
 
-  const publicProfileUrl = profile ? `${window.location.origin}/profile/${encodeURIComponent(profile.email)}` : "";
+  const publicProfileUrl = profile ? `${getAppOrigin()}/profile/${encodeURIComponent(profile.email)}` : "";
 
   return (
     <section className="register-section">

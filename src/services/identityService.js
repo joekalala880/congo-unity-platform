@@ -1,5 +1,6 @@
 import { doc, getDoc, runTransaction, setDoc, updateDoc, writeBatch } from "firebase/firestore";
 import { db } from "../firebase";
+import { getAppOrigin } from "../mobile/platform";
 
 const COUNTER_DOC = doc(db, "counters", "citizenId");
 
@@ -110,7 +111,7 @@ export async function generateCitizenIdentity(profileDocId, existingProfile) {
 // publicVerifications rules block in firestore.rules for why a mirror
 // collection exists at all instead of reading congoleseProfiles directly.
 export function getVerificationUrl(citizenId) {
-  return `${window.location.origin}/verify/${citizenId}`;
+  return `${getAppOrigin()}/verify/${citizenId}`;
 }
 
 // Keeps the public mirror's display fields (name/photo/province/country)

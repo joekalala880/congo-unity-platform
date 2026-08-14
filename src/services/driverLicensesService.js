@@ -11,6 +11,7 @@ import {
   where,
 } from "firebase/firestore";
 import { db } from "../firebase";
+import { getAppOrigin } from "../mobile/platform";
 
 const LICENSES_COLLECTION = "driverLicenses";
 const PUBLIC_VERIFICATIONS_COLLECTION = "publicLicenseVerifications";
@@ -198,7 +199,7 @@ export async function issueDriverLicense({ admin, application }) {
 // QRCodeDisplay component) points at, and what /verify/license/:licenseNumber
 // (VerifyDriverLicense.jsx) resolves.
 export function getLicenseVerificationUrl(licenseNumber) {
-  return `${window.location.origin}/verify/license/${licenseNumber}`;
+  return `${getAppOrigin()}/verify/license/${licenseNumber}`;
 }
 
 // Prototype threshold only — not an official DRC renewal window, just how
