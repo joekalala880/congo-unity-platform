@@ -1,0 +1,47 @@
+# Congo Unity — V12.0 Phase 18
+#
+# This app is a client-rendered SPA (no server-side rendering), so every
+# route below is served by the same index.html — this file only tells
+# crawlers which PATHS to bother indexing. It is NOT a security boundary:
+# every private route it disallows is also independently gated by
+# Firebase Auth + Firestore rules, exactly as if this file didn't exist.
+# A well-behaved crawler will skip these paths; a malicious client can
+# ignore this file entirely and would still be blocked by auth.
+
+User-agent: *
+
+# Private / authenticated areas
+Disallow: /dashboard
+Disallow: /admin
+Disallow: /ministry
+Disallow: /embassy
+Disallow: /registry/mine
+Disallow: /registry/search
+Disallow: /admin/registry
+Disallow: /messages
+Disallow: /direct-messages
+Disallow: /notifications
+Disallow: /government/applications
+Disallow: /identity
+Disallow: /profile
+Disallow: /wallet
+Disallow: /uploadid
+Disallow: /saved-items
+Disallow: /scan
+Disallow: /assistant
+Disallow: /security
+Disallow: /support/tickets
+Disallow: /account-security
+Disallow: /account-deletion
+
+# Auth flows — nothing to index, and login/register shouldn't rank
+Disallow: /login
+Disallow: /register
+Disallow: /forgot-password
+Disallow: /account-suspended
+
+# Any other citizen "my"/"mine"-scoped self-service page
+Disallow: /my-*
+Disallow: /*/mine
+
+Sitemap: https://REPLACE_WITH_PRODUCTION_DOMAIN/sitemap.xml

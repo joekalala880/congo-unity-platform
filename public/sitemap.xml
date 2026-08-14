@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Congo Unity — V12.0 Phase 19.
+  Static sitemap of PUBLIC pages only — nothing here requires sign-in.
+  urlset xmlns is the standard sitemap protocol namespace.
+
+  "REPLACE_WITH_PRODUCTION_DOMAIN" is a deliberate placeholder, same
+  pattern as VITE_APP_ORIGIN (src/mobile/platform.js) and the Android App
+  Links host (AndroidManifest.xml) — no production domain is confirmed
+  anywhere in this repository, so one is not guessed here either. Replace
+  every occurrence below with the real domain before this file is ever
+  submitted to Google Search Console.
+-->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/jobs</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/businesses</loc><changefreq>daily</changefreq><priority>0.8</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/news</loc><changefreq>daily</changefreq><priority>0.7</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/announcements</loc><changefreq>daily</changefreq><priority>0.6</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/events</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/government/services</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/education/schools</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/health/facilities</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/legal-aid</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/court-directory</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/public-safety</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/crisis</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/crisis/resources</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/agriculture</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/agriculture/marketplace</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/infrastructure</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/infrastructure/projects</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/transport</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/environment</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/startups</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/investment</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/marketplace</loc><changefreq>weekly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/procurement</loc><changefreq>weekly</changefreq><priority>0.5</priority></url>
+  <url><loc>https://REPLACE_WITH_PRODUCTION_DOMAIN/culture</loc><changefreq>monthly</changefreq><priority>0.4</priority></url>
+</urlset>

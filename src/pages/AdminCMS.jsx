@@ -71,9 +71,13 @@ function AdminCMS() {
           <h3>❤️ Fundraisers</h3>
           <p>Create fundraising campaigns for verified community projects.</p>
 
-          <Link to="/create-fundraiser">
-            <button>Create Fundraiser</button>
-          </Link>
+          {/* V12.0 Phase 1 — this linked to /create-fundraiser, a route
+              that has never existed; creating fundraisers isn't built yet.
+              Disabled rather than left as a dead link, per "no new large
+              feature domain" for this release. */}
+          <button type="button" disabled title="Fundraiser creation is not available yet">
+            Create Fundraiser (coming soon)
+          </button>
         </div>
 
         <div className="card">

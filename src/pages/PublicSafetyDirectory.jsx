@@ -1,10 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { PUBLIC_SAFETY_TYPES, publicSafetyTypeLabel, listActivePublicSafetyResources } from "../services/publicSafetyService";
+import { usePageMeta } from "../seo/pageMeta";
 import "./Crisis.css";
 
 // Public directory — no auth required. Police stations, fire departments,
 // civil protection offices, and their emergency contacts/locations only.
 function PublicSafetyDirectory() {
+  usePageMeta({
+    title: "Public Safety Directory",
+    description: "Find police stations, fire departments, and civil protection offices across the Democratic Republic of the Congo.",
+    path: "/public-safety",
+  });
   const [resources, setResources] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");

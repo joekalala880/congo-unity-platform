@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { listActiveEmergencyResources } from "../services/emergencyResourcesService";
 import { RESOURCE_TYPES, resourceTypeLabel } from "../services/crisisTypes";
 import { loadDirectoryWithFallback } from "../mobile/offlineCache";
+import { usePageMeta } from "../seo/pageMeta";
 import "./Crisis.css";
 
 const CACHE_KEY = "emergencyResources";
@@ -11,6 +12,11 @@ function minutesSince(timestamp) {
 }
 
 function EmergencyResources() {
+  usePageMeta({
+    title: "Emergency Resources",
+    description: "Admin-verified hospitals, shelters, hotlines, and organizations that can help, across the Democratic Republic of the Congo.",
+    path: "/crisis/resources",
+  });
   const [resources, setResources] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");

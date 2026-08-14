@@ -5,6 +5,7 @@ import { addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, wh
 import { auth, db } from "../firebase";
 import { listPublishedJobs } from "../services/jobsService";
 import { EXPERIENCE_LEVELS, JOB_CATEGORIES, JOB_TYPES, LOCATION_TYPES } from "../services/jobTypes";
+import { usePageMeta } from "../seo/pageMeta";
 import "./Jobs.css";
 
 function JobCardSkeleton() {
@@ -19,6 +20,11 @@ function JobCardSkeleton() {
 }
 
 function Jobs() {
+  usePageMeta({
+    title: "Jobs",
+    description: "Browse published job openings across the Democratic Republic of the Congo on Congo Unity.",
+    path: "/jobs",
+  });
   const [searchParams] = useSearchParams();
   const [user, setUser] = useState(null);
   const [jobs, setJobs] = useState([]);

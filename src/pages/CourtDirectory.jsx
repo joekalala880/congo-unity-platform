@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { COURT_TYPES, courtTypeLabel, listActiveCourts } from "../services/courtDirectoryService";
+import { usePageMeta } from "../seo/pageMeta";
 import "./Crisis.css";
 import "./InvestmentPortal.css";
 
@@ -9,6 +10,11 @@ import "./InvestmentPortal.css";
 // lookup — no case records, party names, or docket details are stored in
 // or exposed by this collection.
 function CourtDirectory() {
+  usePageMeta({
+    title: "Court Directory",
+    description: "Find courts by province and type across the Democratic Republic of the Congo.",
+    path: "/court-directory",
+  });
   const [courts, setCourts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");

@@ -97,7 +97,7 @@ function AdminDriverLicenseDetail() {
         from: "Congo Unity Admin",
         type: "Driver's License Update",
         message,
-        relatedRoute: "/identity-dashboard",
+        relatedRoute: "/identity",
         read: false,
         createdAt: serverTimestamp(),
       });

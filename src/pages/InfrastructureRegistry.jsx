@@ -8,6 +8,7 @@ import {
   infrastructureReportCategoryLabel, SEVERITY_LABELS,
 } from "../services/infrastructureV9Types";
 import ReportContentButton from "../components/ReportContentButton";
+import { usePageMeta } from "../seo/pageMeta";
 import "./Crisis.css";
 
 // Doubles as the Phase 3 "Public Infrastructure Map" — a safe, filterable
@@ -19,6 +20,11 @@ import "./Crisis.css";
 // directory pre-filtered by infrastructureType rather than near-duplicate
 // pages.
 function InfrastructureRegistry() {
+  usePageMeta({
+    title: "Infrastructure Registry",
+    description: "Public infrastructure records, projects, and alerts across the Democratic Republic of the Congo.",
+    path: "/infrastructure",
+  });
   const [searchParams, setSearchParams] = useSearchParams();
   const [records, setRecords] = useState([]);
   const [alerts, setAlerts] = useState([]);

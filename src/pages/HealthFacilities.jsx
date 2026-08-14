@@ -2,9 +2,15 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { listActiveHospitals } from "../services/hospitalsService";
 import { FACILITY_TYPES, facilityTypeLabel } from "../services/healthTypes";
+import { usePageMeta } from "../seo/pageMeta";
 import "./HealthPlatform.css";
 
 function HealthFacilities() {
+  usePageMeta({
+    title: "Hospitals & Health Facilities",
+    description: "Find hospitals and health facilities by province and type across the Democratic Republic of the Congo.",
+    path: "/health/facilities",
+  });
   const [hospitals, setHospitals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");

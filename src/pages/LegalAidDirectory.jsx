@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { LEGAL_AID_TYPES, legalAidTypeLabel, listActiveLegalAidResources } from "../services/legalAidService";
+import { usePageMeta } from "../seo/pageMeta";
 import "./Crisis.css";
 
 // Public directory — no auth required. Only safe public contact fields are
@@ -8,6 +9,11 @@ import "./Crisis.css";
 // — no internal notes, no private applicant data (this collection has none
 // to begin with; it's reference data, not an application record).
 function LegalAidDirectory() {
+  usePageMeta({
+    title: "Legal Aid Directory",
+    description: "Find legal aid organizations and resources by province across the Democratic Republic of the Congo.",
+    path: "/legal-aid",
+  });
   const [resources, setResources] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");

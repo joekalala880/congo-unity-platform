@@ -2,8 +2,14 @@ import { useEffect, useState } from "react";
 import { collection, getDocs } from "firebase/firestore";
 import { db } from "../firebase";
 import { Link } from "react-router-dom";
+import { usePageMeta } from "../seo/pageMeta";
 
 function CongoNews() {
+  usePageMeta({
+    title: "Congo News",
+    description: "Read the latest news and announcements from across the Democratic Republic of the Congo.",
+    path: "/news",
+  });
   const [news, setNews] = useState([]);
 
   useEffect(() => {

@@ -98,7 +98,7 @@ async function notifyExpiringLicenses(currentUser, licenses) {
         fromUserId: currentUser.uid,
         type: "License Expiration Reminder",
         message: `Your driver's license ${license.licenseNumber} is ${label.toLowerCase()} (expires ${license.expirationDate}). You can renew it from your Identity Dashboard.`,
-        relatedRoute: "/identity-dashboard",
+        relatedRoute: "/identity",
         read: false,
         createdAt: serverTimestamp(),
       });

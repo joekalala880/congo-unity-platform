@@ -32,7 +32,7 @@ export async function requestMentorship(owner, startup, mentor, message) {
       fromUserId: owner.uid,
       type: "Mentorship Request",
       message: `${startup.name} requested mentorship from you.`,
-      relatedRoute: "/startups/mentorship-requests",
+      relatedRoute: "/startups",
     }).catch((err) => console.error("Failed to notify mentor of request:", err));
   }
 }

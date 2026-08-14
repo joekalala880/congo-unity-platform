@@ -146,6 +146,8 @@ import AIAssistant from "./pages/AIAssistant";
 import QRScanner from "./pages/QRScanner";
 import NearbyServices from "./pages/NearbyServices";
 import EmergencyMode from "./pages/EmergencyMode";
+import { usePageMeta } from "./seo/pageMeta";
+import NotFound from "./pages/NotFound";
 import CongoMap from "./pages/CongoMap";
 import Languages from "./pages/Languages";
 import Notifications from "./pages/Notifications";
@@ -250,6 +252,12 @@ import SavedItems from "./pages/SavedItems";
 
 
 function Home() {
+  usePageMeta({
+    title: "Home",
+    description:
+      "Congo Unity connects citizens of the DRC to government services, jobs, health, education, business, justice, agriculture, and infrastructure — in one place.",
+    path: "/",
+  });
 
   const [homeData, setHomeData] = useState({
   jobs: [],
@@ -1266,7 +1274,7 @@ function App() {
             </ProtectedGovStaff>
           }
         />
-        <Route path="/announcements" element={<GovernmentAnnouncements />} />
+        <Route path="/government/announcements" element={<GovernmentAnnouncements />} />
         <Route
           path="/embassy"
           element={
@@ -1394,7 +1402,7 @@ function App() {
         />
 
         <Route path="/government-dashboard" element={<GovernmentDashboard />} />
-        <Route path="/user-management" element={<UserManagement />} />
+        <Route path="/user-management" element={<ProtectedRoute><UserManagement /></ProtectedRoute>} />
         <Route
           path="/admin-cms"
           element={
@@ -1414,6 +1422,7 @@ function App() {
             </ProtectedRoute>
           }
         />
+        <Route path="*" element={<NotFound />} />
       </Routes>
       </BiometricGate>
     </BrowserRouter>

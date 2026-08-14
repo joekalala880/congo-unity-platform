@@ -6,6 +6,7 @@ import { auth, db } from "../firebase";
 import { listApprovedBusinesses } from "../services/businessesService";
 import { averageRating } from "../services/businessReviewsService";
 import { BUSINESS_CATEGORIES, SORT_OPTIONS } from "../services/businessTypes";
+import { usePageMeta } from "../seo/pageMeta";
 import "./Businesses.css";
 
 function BusinessCardSkeleton() {
@@ -19,6 +20,11 @@ function BusinessCardSkeleton() {
 }
 
 function Businesses() {
+  usePageMeta({
+    title: "Business Directory",
+    description: "Discover approved Congolese businesses across every province on Congo Unity.",
+    path: "/businesses",
+  });
   const [user, setUser] = useState(null);
   const [businesses, setBusinesses] = useState([]);
   const [ownerProfilesById, setOwnerProfilesById] = useState({});

@@ -16,10 +16,16 @@ import {
 } from "../services/agricultureTypes";
 import { DRC_PROVINCES } from "../services/drcProvinces";
 import ReportContentButton from "../components/ReportContentButton";
+import { usePageMeta } from "../seo/pageMeta";
 import "./CrisisForms.css";
 import "./StartupHubPlatform.css";
 
 function AgricultureHub() {
+  usePageMeta({
+    title: "Agriculture Hub",
+    description: "Farmer profiles, cooperatives, opportunities, and marketplace listings across the DRC's agriculture sector.",
+    path: "/agriculture",
+  });
   const [user, setUser] = useState(null);
   const [profiles, setProfiles] = useState([]);
   const [opportunities, setOpportunities] = useState([]);

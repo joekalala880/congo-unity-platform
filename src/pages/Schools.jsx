@@ -2,9 +2,15 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { listActiveSchools } from "../services/schoolsService";
 import { SCHOOL_TYPES, schoolTypeLabel } from "../services/educationTypes";
+import { usePageMeta } from "../seo/pageMeta";
 import "./EducationPlatform.css";
 
 function Schools() {
+  usePageMeta({
+    title: "School Directory",
+    description: "Find schools by province, type, and level across the Democratic Republic of the Congo.",
+    path: "/education/schools",
+  });
   const [schools, setSchools] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");

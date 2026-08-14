@@ -48,7 +48,12 @@ export function resolveScannedValue(rawValue) {
   return null;
 }
 
+// V12.0 Phase 1 — only relevant to a local dev build (`npm run dev`
+// serves from localhost/127.0.0.1); a production build must never accept
+// these as "our origin". import.meta.env.DEV is Vite's own dev/prod
+// distinction, not a manually-tracked flag.
 function isLocalDevOrigin(origin) {
+  if (!import.meta.env.DEV) return false;
   return /^https?:\/\/localhost(:\d+)?$/.test(origin) || /^https?:\/\/127\.0\.0\.1(:\d+)?$/.test(origin);
 }
 
