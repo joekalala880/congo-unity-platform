@@ -31,6 +31,20 @@ android/capacitor-cordova-android-plugins
 .env.*
 !.env.example
 
+# Firebase / Google service-account credentials and other private key
+# material — never committed, regardless of where they end up on disk.
+# api/*.js reads FIREBASE_SERVICE_ACCOUNT_KEY from a Vercel env var, never
+# from a checked-in file, so no legitimate copy of this should ever exist
+# in the repo.
+*serviceAccount*.json
+*service-account*.json
+firebase-adminsdk*.json
+*.pem
+*.p12
+*.key
+credentials.json
+secrets.json
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
