@@ -16,7 +16,7 @@ As of this document, `firestore.rules` defines **~115 top-level collections**. T
 | `publicCitizenProfiles` | Sanitized **public mirror** of a citizen who opted into public visibility | `userId, firstName, lastName, profileImageUrl, province, currentCountry, status, followerIds` | `userId == uid` (doc ID = uid) | **Public** (`allow read: if true`) | Owner, gated on their private profile currently being `visibility=="public"` | Anyone | Owner (display fields), admin/gov/ministry (status only), any signed-in user (followerIds, ±1 own uid only) | Owner or admin |
 | `identityDocuments` | Uploaded ID document metadata (Cloudinary refs, not the files themselves) | `userId, documentType, status` | `userId == uid` | **Private** | Owner | Owner, admin/gov staff | Admin (review status) | Admin |
 | `publicVerifications` | Sanitized mirror keyed by `citizenId`, powers `/verify/:citizenId` | `userId, citizenId, firstName, status, verifiedAt` | derived from owner's citizenId | **Public** | Owner (on citizenId generation) | Anyone | Owner (display fields), admin (status) | — |
-| `verificationAuditLogs` | Append-only log of verification actions | `actorId, type, message` | staff-authored | **Private** (staff-only read) | Admin/gov staff | Admin/gov staff | — (append-only) | — |
+| `verificationAuditLogs` | Append-only log of verification actions | `actorId, type, message` | staff-authored | **Private** (admin, or the citizen who is the subject of the entry) | Admin/gov staff | Admin/gov staff | — (append-only) | — |
 
 ### Government Services
 

@@ -18,11 +18,11 @@ flowchart TD
     LoginForm --> SignIn["signInWithEmailAndPassword"]
     SignIn --> AuthOK{"Valid credentials?"}
     AuthOK -->|No| LoginError["Show error, stay on /login"]
-    AuthOK -->|Yes| CheckSuspended{"profile.status == 'suspended'?"}
+    AuthOK -->|Yes| GoDash["navigate('/dashboard')"]
+    GoDash --> RouteGuardCheck["ProtectedRoute/ProtectedAdmin/etc.\nuseAccountStatus reads congoleseProfiles/{uid}.status\nand the guards read role"]
+    RouteGuardCheck --> CheckSuspended{"status == 'suspended'?"}
     CheckSuspended -->|Yes| Suspended(["→ /account-suspended"])
-    CheckSuspended -->|No| ResolveRole["Resolve role from\ncongoleseProfiles/{uid}"]
-    ResolveRole --> RouteGuardCheck["ProtectedRoute/ProtectedAdmin/etc.\nreads role, decides render vs redirect"]
-    RouteGuardCheck --> Dashboard2(["→ appropriate dashboard\n(citizen dashboard, or admin/ministry\nshell if staff)"])
+    CheckSuspended -->|No| Dashboard2(["→ appropriate dashboard\n(citizen dashboard, or admin/ministry\nshell if staff)"])
 
     Dashboard2 --> Logout["Logout — signOut(auth)"]
     Logout --> Start

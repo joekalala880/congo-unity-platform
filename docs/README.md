@@ -51,6 +51,8 @@ Preparing for a technical interview or company review? Start with [`COMPANY_TECH
 
 | Document | Contents |
 |---|---|
+| [`screenshots/`](screenshots) | Screenshots of the running app, captured against the local Firebase Emulator with made-up data |
+| [`FEATURE_STATUS.md`](FEATURE_STATUS.md) | Per-feature table: implemented, which test files cover it, and what is still open |
 | [`TESTING.md`](TESTING.md) | Test strategy, current results (694/694, re-verified live), suite breakdown, known gaps |
 | [`SDLC.md`](SDLC.md) | Development process — requirements through maintenance, what's automated vs. manual |
 

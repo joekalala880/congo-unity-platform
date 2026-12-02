@@ -1,223 +1,178 @@
-# Congo Unity
+# Congo Unity Platform
 
-A single civic platform for the Democratic Republic of the Congo — digital identity, government service applications, business registration, health/education directories, jobs, startups, agriculture, infrastructure, justice, and crisis reporting, for citizens (at home and in the diaspora) and government staff alike.
+Congo Unity is a web and mobile app I am building for the Democratic Republic of the Congo. The idea is to put things like digital identity, government service applications, business registration, jobs, health and education directories, agriculture, and crisis reporting in one place. It is meant for people living in the DRC, for the Congolese diaspora, and for the government staff who would review the requests.
 
-**Status**: 694/694 tests passing · clean build · clean lint · not yet deployed to production (see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#current-production-readiness-status)).
+I am a computer science student. This is my biggest project, and I used it to learn full-stack development, database security, and how to test and document a large codebase.
 
-## For engineering reviewers &amp; recruiters
-
-Congo Unity is a solo-built, full-stack engineering project demonstrating production-grade practice across:
-
-- **React/Vite frontend architecture** — 232 page components, 145 routes, no global state library by design
-- **Firebase Authentication** and a **four-axis RBAC model** (role, ministry, registry, province scope)
-- **Cloud Firestore** as both database and authorization boundary — ~114 collections, deny-by-default security rules
-- **Serverless API design** — 3 independently token-verified Vercel functions, no traditional backend
-- **Privacy-oriented public/private data architecture** — a sanitized-mirror pattern applied consistently across 9 domains, built in direct response to a real security incident (documented, not hidden — see [Company Technical Overview](docs/COMPANY_TECHNICAL_OVERVIEW.md))
-- **Mobile integration via Capacitor** — offline draft queue, conflict detection, biometric app-lock, QR/deep-link verification
-- **Offline synchronization** with an explicit conflict-detection contract
-- **Government-service workflows** — a single reusable application pipeline across a dozen service types
-- **Business, startup, and jobs modules** — registration, licensing, staff management, hiring pipelines
-- **Testing and security engineering** — 694 tests run against a real Firebase Emulator, not mocks; a documented, repeatable security-review process
-
-This is a project built to demonstrate engineering ability and process, not a claim of production traffic, government adoption, or commercial partnerships — see [Deployment](#deployment) below for its actual, honestly-stated status.
-
-## 📚 Technical Documentation
-
-A complete, audited engineering documentation package lives in [`docs/`](docs/README.md) — every diagram and claim checked against this repository's live source, not invented. Start with the [📘 complete engineering PDF](docs/Congo_Unity_Engineering_Documentation.pdf) for a single-file overview, or the [documentation index](docs/README.md) for the full set.
-
-| | Document | Contents |
-|---|---|---|
-| 📘 | [**Complete Engineering PDF**](docs/Congo_Unity_Engineering_Documentation.pdf) | 23-page consolidated document — architecture, UML, ERD, DFD, algorithms, security, testing, deployment |
-| 🏗 | [System Architecture](docs/ARCHITECTURE.md) | Executive overview, system/security/deployment diagrams |
-| 📐 | [UML Diagrams](docs/UML_DIAGRAMS.md) | Use case diagram, domain/class model, RBAC diagram |
-| 🗄 | [Database / Firestore Model](docs/DATABASE.md) | Every collection family — purpose, fields, ownership, access rules |
-| 🔗 | [Entity Relationship Diagram](docs/DATABASE.md#6-entity-relationship-diagram) | 1:1, 1:N, N:M relationships across the data model |
-| 🔄 | [Data Flow Diagrams](docs/DATA_FLOW_DIAGRAMS.md) | DFD Level 0, Level 1, and 10 Level-2 subsystem flows |
-| 📊 | [Flowcharts](docs/WORKFLOWS.md) | Every major feature workflow, end to end |
-| 🔁 | [Sequence Diagrams](docs/WORKFLOWS.md) | 16 sequence diagrams — registration through admin review |
-| 🔀 | [State Machines](docs/STATE_MACHINES.md) | 12 status enums, every transition server-enforced |
-| 🧠 | [Algorithms &amp; Pseudocode](docs/ALGORITHMS.md) | 20 real algorithms, cited to exact source lines |
-| 🔐 | [Security Architecture](docs/ARCHITECTURE.md#24-security-architecture-diagram) | RBAC, sanitized mirrors, audit logs, secret management |
-| 🧪 | [Testing Strategy](docs/TESTING.md) | 694/694 tests, emulator-backed rules testing strategy |
-| 📱 | [Mobile / Offline Architecture](docs/WORKFLOWS.md#19-offline--mobile-architecture) | Capacitor shell, draft queue, sync/conflict algorithm |
-| 🚀 | [Deployment Architecture](docs/PRODUCTION_DEPLOYMENT.md) | Production deployment runbook and target architecture |
-| 🔧 | [Technology Stack](docs/TECH_STACK.md) | Full matrix with rationale, incl. deliberate non-choices |
-| ♻️ | [SDLC](docs/SDLC.md) | Development process, requirements through maintenance |
-| 💼 | [Company / Interview Technical Overview](docs/COMPANY_TECHNICAL_OVERVIEW.md) | 30s/2min pitches, hardest challenges, tradeoffs, likely interview Q&amp;A |
-
-## What problem this addresses
-
-Government services in a country the size of the DRC are hard to reach for citizens who are rural, mobile-only, low-bandwidth, or living abroad. Congo Unity's premise: a single Firebase-backed web/mobile app — offline-tolerant, role-aware, and public-by-default where safe — can stand in for a stack of disconnected paper and in-person processes: applying for a passport, registering a business, verifying a police clearance certificate, finding a hospital, reporting a missing person.
-
-## Architecture, in one paragraph
-
-A React 19 / Vite SPA talks directly to Firebase (Auth + Firestore) from the browser. **Firestore Security Rules — not frontend route guards — are the actual authorization boundary**: every one of ~115 collections denies by default and explicitly opts back in with an ownership or role check, enforced by Firestore itself on every request, unbypassable by any client. Three small Vercel serverless functions handle the few things a browser can't do safely on its own (signing Cloudinary uploads, proxying the AI assistant, sending push notifications) — every other read/write in the app goes straight from the browser to Firestore. A Capacitor wrapper reuses the same web build to ship as a native iOS/Android app, with an offline draft queue, conflict detection, biometric app-lock, and QR/deep-link verification layered on top.
-
-See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for the full diagram set (system, security, deployment architecture) and [`docs/UML_DIAGRAMS.md`](docs/UML_DIAGRAMS.md) for the use-case and domain model.
-
-## Technology stack
-
-| Layer | Technology |
-|---|---|
-| Frontend | React 19, Vite 8, react-router-dom v7, plain CSS (no framework) |
-| Identity | Firebase Authentication (email/password) |
-| Database | Cloud Firestore (Native mode), ~115 collections, secured by `firestore.rules` |
-| Files | Cloudinary (unsigned public assets; signed `authenticated` uploads for identity documents) |
-| Serverless | 3 Vercel functions — Cloudinary signing, AI assistant proxy, push sender |
-| AI | Anthropic API, proxied server-side |
-| Push | Firebase Cloud Messaging, staff-triggered only, fixed type allowlist |
-| Mobile | Capacitor (iOS + Android), same codebase as web |
-| Testing | Vitest + `@firebase/rules-unit-testing` against a real Firebase Emulator |
-| Hosting (planned) | Vercel (frontend + `/api`), Firebase (Firestore + Auth) |
-
-Full matrix with rationale: [`docs/TECH_STACK.md`](docs/TECH_STACK.md).
-
-## Major features
-
-- **Digital identity** — registration, admin-driven document verification, a public/private profile split, QR-based public verification.
-- **Government services** — one unified application pipeline (draft → submit → review → approve/reject → issue) reused across passport, driver's license, police clearance, birth/death/marriage certificates, and permits.
-- **Justice & public safety** — police clearance certificates, legal aid directory, court directory.
-- **Health & Education** — facility/school directories, patient/student portals, appointments, course registration.
-- **Business & commerce** — business registry, licensing, staff management, Commerce Ministry review.
-- **Startups & investment** — startup profiles, consent-based founder linking, mentorship, investment/procurement marketplaces.
-- **Agriculture & Infrastructure** — farmer/cooperative registry, crop marketplace, disease reporting, infrastructure project tracker, transport registries.
-- **Crisis response** — private incident reporting with a sanitized public-alert mirror, missing-persons tracking, emergency resources.
-- **Social layer** — public citizen directory, follow system, community feed, direct messaging.
-- **Cross-cutting** — unified notifications, national analytics dashboard, AI assistant, i18n, low-bandwidth mode, offline mobile support.
-
-Full workflow diagrams (flowcharts, sequence diagrams, state machines) per feature: [`docs/WORKFLOWS.md`](docs/WORKFLOWS.md) and [`docs/STATE_MACHINES.md`](docs/STATE_MACHINES.md).
-
-## Security
-
-- **Firestore Security Rules are the authorization boundary**, not a convenience layer — deny-by-default, explicit per-collection opt-in, enforced server-side on every request.
-- **Four independent role axes**: primary role, ministry-scoped role (8 ministries), registry-scoped role (4 registries), optional province scope — checked separately so authority never silently crosses domains.
-- **Public/private data separation via sanitized mirrors** — Firestore can't redact fields from an allowed document read, so every domain with public-facing data (citizen profiles, license verification, crisis alerts) writes a separate, allowlist-built public mirror collection rather than exposing the private record. See [`docs/ALGORITHMS.md`](docs/ALGORITHMS.md#20-public--private-data-separation-the-general-pattern) for the pattern and the real incident that led to it.
-- **Append-only audit logs** for every staff review workflow.
-- **Server-side secret handling** — no API key ever reaches the browser; every `api/*.js` function independently verifies the caller's Firebase ID token.
-- **Deep-link/QR validation** — every scanned code or tapped link is checked against a fixed allowlist of known-safe route shapes; nothing unrecognized is ever opened.
-- **Production data protection** — Point-in-Time Recovery (7-day window) and delete protection enabled on the production Firestore database.
-
-Full detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#24-security-architecture-diagram), [`docs/ALGORITHMS.md`](docs/ALGORITHMS.md), and the [Role/Permission Matrix](docs/PERMISSIONS.md).
-
-## Testing
-
-694/694 tests passing (re-verified against a live Firebase Emulator during the most recent documentation pass). Two layers: pure-function unit tests (offline queue, deep-link validation) and Firestore Security Rules tests run against a **real emulator**, not mocks — because the platform's actual authorization logic lives entirely in `firestore.rules`. Full breakdown: [`docs/TESTING.md`](docs/TESTING.md).
-
-```bash
-npm run emulators   # terminal 1 — starts Firestore + Auth emulators
-npm test             # terminal 2 — runs the full vitest suite
-```
+**Where it stands:** it runs on my computer against the Firebase Emulator. It is **not deployed**, nobody is using it, and it has no government or commercial partners. The last full test run passed 694 of 694 tests.
 
 ## Screenshots
 
-Not yet included in this repository. The platform has not been deployed to production, and no screenshot set has been captured against a public build yet — this section will be filled in once that happens, rather than shipped with placeholder or synthetic images.
+These were taken on my own machine, running the app against the **local Firebase Emulator**. Every name, email, and record is made up. Nothing comes from production. The profile photo is a plain placeholder.
+
+The app opens in French by default, because that is the main language in the DRC. I took most of these in English so they are easier to read here. There is a language switcher in the navbar.
+
+| | |
+|---|---|
+| ![Home page](docs/screenshots/01-home-en.png)<br>Home page | ![Home page in French](docs/screenshots/01-home-fr.png)<br>Home page in French |
+| ![Citizen dashboard](docs/screenshots/04-dashboard-en.png)<br>Citizen dashboard | ![Citizen dashboard in French](docs/screenshots/04-dashboard-fr.png)<br>Citizen dashboard in French |
+| ![Digital identity with QR code](docs/screenshots/05-digital-identity-en.png)<br>Digital identity with QR code | ![Public verification page](docs/screenshots/07-verify-citizen-id.png)<br>The public page a QR scan opens |
+| ![Government services](docs/screenshots/08-government-services.png)<br>Government services | ![Passport application](docs/screenshots/08-passport-application.png)<br>Passport application form |
+| ![Business directory](docs/screenshots/09-businesses.png)<br>Business directory | ![Startup hub](docs/screenshots/10-startups.png)<br>Startup hub |
+| ![Crisis report form](docs/screenshots/14-crisis-report-form.png)<br>Crisis report form | ![Public crisis alerts](docs/screenshots/14-crisis-alerts.png)<br>Public crisis alerts |
+| ![Admin user management](docs/screenshots/15-admin-users.png)<br>Admin: user management | ![Admin crisis review](docs/screenshots/16-admin-review-crisis.png)<br>Admin: reviewing a crisis report |
+| ![Mobile dashboard](docs/screenshots/17-mobile-dashboard.png)<br>Mobile layout: dashboard | ![Mobile digital identity](docs/screenshots/17-mobile-digital-identity.png)<br>Mobile layout: digital identity |
+
+More are in [`docs/screenshots/`](docs/screenshots): registration, login, jobs, diaspora, health, education, agriculture, and the admin job review. The mobile ones are the web app in a phone-sized window. I have not run it on a real phone yet.
+
+## What works and what does not
+
+"Tested" here means automated tests in `tests/`. Nothing has been used by real people yet. The full table, with the test file for each feature, is in [`docs/FEATURE_STATUS.md`](docs/FEATURE_STATUS.md).
+
+**Built and covered by automated tests**
+- Registration, login, and the public/private profile split
+- Digital identity, citizen ID, and the QR verification page
+- Government service applications and their review flow
+- Driver's license and police clearance certificates
+- Business registry and licensing, startups, investment, and procurement
+- Vehicle and property registries
+- Health and education platforms
+- Agriculture, infrastructure, and environment portals
+- Messaging, content reports, notifications, support tickets, marketplace
+- Offline draft queue and cache logic for the mobile app
+
+**Built, but with weak or no tests**
+- Crisis reports (the public alert copy is tested, the report rules are not tested directly)
+- Missing-person reports (no test file at all)
+- The AI assistant and push notification functions in `api/` (not called by any test)
+- Identity document uploads (rules are tested, the upload page and Cloudinary are not)
+- Mobile biometrics, secure storage, and push registration (checked in the iOS simulator only, never on a real device)
+
+**Not finished**
+- Production deployment. The Firestore API on my Firebase project is currently suspended, so I cannot push the rules or load any data. See [Deployment](#deployment).
+- Suspending a user only sets a flag in the app. It does not disable their Firebase login. A proper fix needs a server function, which I have not built.
+- A bug I found while taking the screenshots: when an admin approves a job, a business, or a crop-disease report, the notification to the person who submitted it fails with an `undefined fromUserId` error. The approval still works. I have not fixed it.
+- Search loads whole collections and filters in the browser. That is fine for a demo and will not scale.
+- No CI, and no browser end-to-end tests. I check the main flows by hand (`tests/MANUAL_TESTING.md`).
+
+## How it is built
+
+The frontend is a React 19 and Vite single page app. It talks straight to Firebase (Auth and Firestore) from the browser.
+
+The most important part is `firestore.rules`. There is no backend server checking permissions, so the security rules are the real access control. Every collection is denied by default, and each one allows only what its rules say. The route guards in the React code only decide what to show.
+
+Roles have four parts that are checked separately: a main role (citizen, admin, embassy staff, support), a ministry role (8 ministries), a registry role (4 registries), and an optional province scope. That way, being staff in one area does not give power in another.
+
+Firestore cannot hide single fields in a document someone is allowed to read. So wherever data has to be public (citizen profiles, license verification, crisis alerts), I write a second, stripped-down copy of the record and make the page read that copy. The private record stays locked. The reasoning is in [`docs/ALGORITHMS.md`](docs/ALGORITHMS.md).
+
+Three small Vercel functions in `api/` handle what a browser should not do alone: signing Cloudinary uploads, proxying the AI assistant, and sending push notifications. Each one checks the caller's Firebase login token first.
+
+The mobile app is the same web build wrapped with Capacitor. The extra native code is in `src/mobile/`.
+
+## Technology
+
+| Part | What I used |
+|---|---|
+| Frontend | React 19, Vite 8, react-router-dom 7, plain CSS |
+| Login | Firebase Authentication (email and password) |
+| Database | Cloud Firestore, about 115 collections |
+| Files | Cloudinary |
+| Server functions | 3 Vercel functions |
+| AI assistant | Anthropic API, called from the server function |
+| Push notifications | Firebase Cloud Messaging |
+| Mobile | Capacitor (iOS and Android) |
+| Tests | Vitest and `@firebase/rules-unit-testing` against the Firebase Emulator |
+
+More detail on why I chose each one: [`docs/TECH_STACK.md`](docs/TECH_STACK.md).
+
+## Testing
+
+694 tests in 36 files, all passing at my last full run. Most of them test `firestore.rules` against a real Firebase Emulator, not a mock, because that is where the access control lives. A smaller group tests plain functions such as the offline queue and link validation.
+
+```bash
+npm run emulators   # terminal 1: Firestore and Auth emulators
+npm test            # terminal 2: run the test suite
+```
+
+The emulator needs Java. On my machine it needed JDK 21. Details and known gaps: [`docs/TESTING.md`](docs/TESTING.md).
 
 ## Documentation
 
-The full engineering documentation package lives in [`docs/`](docs/README.md) — architecture, UML/ERD/DFD, algorithms, database model, security, testing, deployment, mobile architecture, and interview-oriented technical overview. Start at [`docs/README.md`](docs/README.md), or read the consolidated [`Congo_Unity_Engineering_Documentation.pdf`](docs/Congo_Unity_Engineering_Documentation.pdf) for a single-file summary.
+All the design documents are in [`docs/`](docs/README.md). I checked them against the code, and I only documented what exists. The complete set is also in one file: [`docs/Congo_Unity_Engineering_Documentation.pdf`](docs/Congo_Unity_Engineering_Documentation.pdf). It has a table of contents, page numbers, all the diagrams, the feature status table, and the screenshots.
 
-| Document | Covers |
+| Document | What is in it |
 |---|---|
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | System, security, and deployment architecture |
-| [`docs/UML_DIAGRAMS.md`](docs/UML_DIAGRAMS.md) | Use case diagram, domain/class model, RBAC diagram |
-| [`docs/DATABASE.md`](docs/DATABASE.md) | Firestore data model, ERD, every collection family |
-| [`docs/ALGORITHMS.md`](docs/ALGORITHMS.md) | 20 real algorithms, cited to exact source lines |
-| [`docs/STATE_MACHINES.md`](docs/STATE_MACHINES.md) | Every status enum's enforced state machine |
-| [`docs/DATA_FLOW_DIAGRAMS.md`](docs/DATA_FLOW_DIAGRAMS.md) | DFD Level 0/1/2 |
-| [`docs/WORKFLOWS.md`](docs/WORKFLOWS.md) | Flowcharts and sequence diagrams per feature |
-| [`docs/TESTING.md`](docs/TESTING.md) | Test strategy and current results |
-| [`docs/SDLC.md`](docs/SDLC.md) | Development process |
-| [`docs/TECH_STACK.md`](docs/TECH_STACK.md) | Full technology matrix with rationale |
-| [`docs/REPOSITORY_STRUCTURE.md`](docs/REPOSITORY_STRUCTURE.md) | Directory-by-directory responsibilities |
-| [`docs/COMPANY_TECHNICAL_OVERVIEW.md`](docs/COMPANY_TECHNICAL_OVERVIEW.md) | Interview-oriented technical summary |
-| [`docs/PERMISSIONS.md`](docs/PERMISSIONS.md) | Role/permission matrix |
-| [`docs/PRODUCTION_DEPLOYMENT.md`](docs/PRODUCTION_DEPLOYMENT.md), [`docs/STAGING.md`](docs/STAGING.md) | Deployment runbooks |
-| [`docs/BACKUP_AND_RECOVERY.md`](docs/BACKUP_AND_RECOVERY.md) | PITR / delete-protection / recovery |
+| [Feature status](docs/FEATURE_STATUS.md) | What is built, what is tested, what is open |
+| [Architecture](docs/ARCHITECTURE.md) | System, security, and deployment diagrams |
+| [UML diagrams](docs/UML_DIAGRAMS.md) | Use case, domain model, and role diagrams |
+| [Database](docs/DATABASE.md) | Firestore collections and the ERD |
+| [Data flow diagrams](docs/DATA_FLOW_DIAGRAMS.md) | Level 0, 1, and 2 |
+| [Workflows](docs/WORKFLOWS.md) | Flowcharts and sequence diagrams for each feature |
+| [State machines](docs/STATE_MACHINES.md) | Status values and allowed transitions |
+| [Algorithms](docs/ALGORITHMS.md) | 20 algorithms with pseudocode and source locations |
+| [Permissions](docs/PERMISSIONS.md) | Which role can do what |
+| [Testing](docs/TESTING.md) | Test approach, results, gaps |
+| [Development process](docs/SDLC.md) | How I work on it |
+| [Technology stack](docs/TECH_STACK.md) | Tools and the reasons for them |
+| [Repository structure](docs/REPOSITORY_STRUCTURE.md) | What each folder is for |
+| [Deployment plan](docs/PRODUCTION_DEPLOYMENT.md) and [staging](docs/STAGING.md) | How I plan to deploy |
+| [Backup and recovery](docs/BACKUP_AND_RECOVERY.md) | Point-in-time recovery and delete protection |
 
-## Local setup
+The diagrams are written in Mermaid, so GitHub shows them directly in the markdown files.
+
+## Running it locally
 
 ```bash
 npm install
-cp .env.example .env    # fill in Firebase + Cloudinary config
-npm run dev              # Vite dev server
+cp .env.example .env    # fill in your own Firebase and Cloudinary values
+npm run dev
 ```
-
-### Environment variables
 
 | Variable | Used for |
-| --- | --- |
-| `VITE_CLOUDINARY_CLOUD_NAME` | Profile photo uploads — your Cloudinary cloud name |
-| `VITE_CLOUDINARY_UPLOAD_PRESET` | An **unsigned** Cloudinary upload preset |
-| `VITE_APP_ORIGIN` | The app's real public origin — required for QR codes / verification links to resolve correctly, especially in a Capacitor WebView build |
-| `VITE_ID_DOCUMENT_SIGNING_ENDPOINT` | The deployed `api/cloudinary-sign` function URL |
+|---|---|
+| `VITE_CLOUDINARY_CLOUD_NAME` | Profile photo uploads |
+| `VITE_CLOUDINARY_UPLOAD_PRESET` | An unsigned Cloudinary upload preset |
+| `VITE_APP_ORIGIN` | The app's public address, so QR codes and verification links work (needed for the mobile build) |
+| `VITE_ID_DOCUMENT_SIGNING_ENDPOINT` | URL of the deployed `api/cloudinary-sign` function |
 
-`VITE_CLOUDINARY_*` values are safe to expose client-side — the app only performs unsigned uploads for public assets; no Cloudinary API secret is ever used in frontend code.
+The `VITE_` values are safe in the browser. Only unsigned uploads for public images happen there, and no secret is used in the frontend code.
 
-### Identity document uploads (signed, authenticated)
+Identity documents are private, so they are uploaded as Cloudinary `authenticated` files. Signing those needs the Cloudinary secret, which only exists on the server. `api/cloudinary-sign.js` checks the caller's login token. For an upload it signs only a path under that user's own id. To view a document it first checks on the server that the caller is an admin.
 
-Profile photos use unsigned Cloudinary uploads (public by design). Identity documents are sensitive PII, so they're uploaded as Cloudinary `type: "authenticated"` assets instead — Cloudinary won't serve them without a valid signature, and generating that signature requires the Cloudinary API secret, which can only live server-side. `api/cloudinary-sign.js` is that server-side function:
-
-1. Verifies the caller's Firebase ID token (`firebase-admin`) before doing anything.
-2. `action: "upload"` — mints a per-request signature scoped to `identityDocuments/{uid}/`, only for the signed-in caller's own uid.
-3. `action: "view"` — checks the caller's `congoleseProfiles.role == "admin"` server-side (never trusting a client claim), then returns a signed delivery URL.
-
-### Firebase Emulator (required for the full test suite)
+### Mobile build
 
 ```bash
-npm run emulators   # Firestore + Auth emulators (firebase.json)
+npm run build
+npx cap sync
+npx cap open ios       # needs Xcode and CocoaPods
+npx cap open android   # needs Android Studio
 ```
 
-Requires a JDK the Firebase emulator can run (v11+ per Firebase's own requirement; this project's local environment specifically needed v21 to satisfy `firebase-tools`' emulator runtime check).
-
-## Mobile app (Capacitor)
-
-The iOS/Android apps are this same React/Vite web app wrapped by [Capacitor](https://capacitorjs.com/) — not a separate codebase. Every page, service, and Firestore rule is shared with the web app.
-
-```bash
-npm run build     # produces dist/, which Capacitor wraps
-npx cap sync       # copies dist/ + plugins into ios/ and android/
-npx cap open ios       # requires Xcode + CocoaPods
-npx cap open android   # requires Android Studio + Android SDK
-```
-
-Native-only additions live under `src/mobile/`: offline draft queue, secure storage, biometric app-lock, QR scanning, deep links, push token registration, network status. **Native device-testing status**: this layer is unit/logic-tested (`tests/draftQueue.test.js`, `tests/offlineCache.test.js`, `tests/mobileLinkValidation.test.js`) and iOS-Simulator-verified during development; it has **not** been confirmed on a physical iOS or Android device — treat biometric, secure-storage, and push-registration behavior as simulator-verified, not device-confirmed, until that pass happens. Full detail: [`docs/WORKFLOWS.md`](docs/WORKFLOWS.md#19-offline--mobile-architecture).
-
-Before a native build, set `VITE_APP_ORIGIN` in `.env` — a Capacitor WebView's own origin (`capacitor://localhost`) is not the app's real public domain, and anything building an absolute URL (QR codes, verification links) needs the real one explicitly.
+Set `VITE_APP_ORIGIN` before a native build. Inside the Capacitor WebView the page address is `capacitor://localhost`, which is no use in a QR code.
 
 ## Deployment
 
-**Not yet deployed to production** — see [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md#current-production-readiness-status) for exactly what's done (backup protection, security rules, tests) versus outstanding (no rules push, no hosting deploy, no custom domain). Intended architecture and the exact command sequence: [`docs/PRODUCTION_DEPLOYMENT.md`](docs/PRODUCTION_DEPLOYMENT.md) and [`docs/STAGING.md`](docs/STAGING.md).
+Not deployed. Here is what is done and what is blocked:
 
-## Project structure
+- Done: the rules are written and tested, and the app builds cleanly. I turned on point-in-time recovery and delete protection for the Firestore database earlier. I cannot re-check that while the API is suspended.
+- Blocked: the Firestore API on my Firebase project is suspended, and the Google Cloud console shows a warning about a possible Acceptable Use Policy violation on my account. Until that is resolved I cannot deploy the rules or indexes, run the data backfill, or use the database in production. I have not created a new project or touched any data to get around it.
+- Not done: no hosting deploy yet, and no custom domain. My plan is Vercel for the frontend and the `api/` functions.
+
+The steps I plan to follow are in [`docs/PRODUCTION_DEPLOYMENT.md`](docs/PRODUCTION_DEPLOYMENT.md).
+
+## Folders
 
 ```
-src/pages/       232 route-level page components
-src/services/     115 Firestore-calling service modules (one per domain)
-src/components/  Shared UI + route guards (ProtectedRoute, ProtectedAdmin, ...)
-src/hooks/       Reusable stateful logic (role resolution, uploads, identity)
-src/mobile/      Every Capacitor-native-only addition (offline, QR, biometrics, deep links)
-src/i18n/        Translation infrastructure
-api/             3 Vercel serverless functions — the entire server-side surface
-tests/           36 vitest files, 694 tests
-docs/            This engineering documentation package
-firestore.rules  The actual authorization boundary
+src/pages/       232 page components
+src/services/    115 modules that talk to Firestore, one per area
+src/components/  shared UI and the route guards
+src/hooks/       shared logic (roles, uploads, identity)
+src/mobile/      native-only code (offline, QR, biometrics, deep links)
+src/i18n/        translations
+api/             the 3 Vercel functions
+tests/           36 test files
+docs/            documentation, diagrams, screenshots, PDF
+firestore.rules  the access control
 ```
 
-Full explanation of each directory's responsibility: [`docs/REPOSITORY_STRUCTURE.md`](docs/REPOSITORY_STRUCTURE.md).
-
-## Known limitations (stated honestly)
-
-- Client-side, whole-collection search/filtering (no dedicated search index yet) — a known scalability ceiling, documented in [`docs/ALGORITHMS.md`](docs/ALGORITHMS.md#11-search--filtering).
-- No CI pipeline configured — lint/build/test are run locally/on-demand, not automatically on push.
-- No end-to-end browser test automation — golden-path verification is manual (`tests/MANUAL_TESTING.md`).
-- Not yet deployed to production.
-
-See [`docs/COMPANY_TECHNICAL_OVERVIEW.md`](docs/COMPANY_TECHNICAL_OVERVIEW.md#what-i-would-improve-next) for the full, prioritized list.
-
-## Account suspension — current implementation note
-
-`/admin/users` can "suspend" an account, and every `Protected*` route guard blocks a suspended user and redirects to `/account-suspended`. This is currently an **app-level status flag**, not a true Firebase Auth account lock — a suspended user's email/password credentials still work at the Firebase Auth layer itself; only this app's own status check enforces the restriction. Actually disabling sign-in requires the Admin SDK (`admin.auth().updateUser(uid, { disabled: true })`), which — like Cloudinary signing — can only run server-side. A proposed design (a new `api/admin-suspend-user.js`, same token/role-verification pattern as `api/cloudinary-sign.js`) is not yet built.
-
-## Expanding the ESLint configuration
-
-This project uses ESLint 9's flat config (`eslint.config.js`) with `eslint-plugin-react-hooks` and `eslint-plugin-react-refresh`. If extending it with type-aware rules, see [`typescript-eslint`](https://typescript-eslint.io) — note the application itself is plain JavaScript/JSX, not TypeScript; TS is present only for editor type support and Capacitor's config file format.
+Each folder is explained in [`docs/REPOSITORY_STRUCTURE.md`](docs/REPOSITORY_STRUCTURE.md).
