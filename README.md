@@ -4,11 +4,11 @@ Congo Unity is a web and mobile app I am building for the Democratic Republic of
 
 I am a computer science student. This is my biggest project, and I used it to learn full-stack development, database security, and how to test and document a large codebase.
 
-**Where it stands:** it runs on my computer against the Firebase Emulator. It is **not deployed**, nobody is using it, and it has no government or commercial partners. The last full test run passed 694 of 694 tests.
+Where it stands: it runs on my computer against the Firebase Emulator. It is not deployed, nobody is using it, and it has no government or commercial partners. The last full test run passed 694 of 694 tests.
 
 ## Screenshots
 
-These were taken on my own machine, running the app against the **local Firebase Emulator**. Every name, email, and record is made up. Nothing comes from production. The profile photo is a plain placeholder.
+These were taken on my own machine, running the app against the local Firebase Emulator. Every name, email, and record is made up. Nothing comes from production. The profile photo is a plain placeholder.
 
 The app opens in French by default, because that is the main language in the DRC. I took most of these in English so they are easier to read here. There is a language switcher in the navbar.
 
@@ -29,7 +29,7 @@ More are in [`docs/screenshots/`](docs/screenshots): registration, login, jobs, 
 
 "Tested" here means automated tests in `tests/`. Nothing has been used by real people yet. The full table, with the test file for each feature, is in [`docs/FEATURE_STATUS.md`](docs/FEATURE_STATUS.md).
 
-**Built and covered by automated tests**
+### Built and covered by automated tests
 - Registration, login, and the public/private profile split
 - Digital identity, citizen ID, and the QR verification page
 - Government service applications and their review flow
@@ -41,14 +41,14 @@ More are in [`docs/screenshots/`](docs/screenshots): registration, login, jobs, 
 - Messaging, content reports, notifications, support tickets, marketplace
 - Offline draft queue and cache logic for the mobile app
 
-**Built, but with weak or no tests**
+### Built, but with weak or no tests
 - Crisis reports (the public alert copy is tested, the report rules are not tested directly)
 - Missing-person reports (no test file at all)
 - The AI assistant and push notification functions in `api/` (not called by any test)
 - Identity document uploads (rules are tested, the upload page and Cloudinary are not)
 - Mobile biometrics, secure storage, and push registration (checked in the iOS simulator only, never on a real device)
 
-**Not finished**
+### Not finished
 - Production deployment. The Firestore API on my Firebase project is currently suspended, so I cannot push the rules or load any data. See [Deployment](#deployment).
 - Suspending a user only sets a flag in the app. It does not disable their Firebase login. A proper fix needs a server function, which I have not built.
 - A bug I found while taking the screenshots: when an admin approves a job, a business, or a crop-disease report, the notification to the person who submitted it fails with an `undefined fromUserId` error. The approval still works. I have not fixed it.
@@ -176,3 +176,16 @@ firestore.rules  the access control
 ```
 
 Each folder is explained in [`docs/REPOSITORY_STRUCTURE.md`](docs/REPOSITORY_STRUCTURE.md).
+
+## What I learned
+
+- When there is no backend server, the database rules are the security. I had to learn to write `firestore.rules` carefully and test them against the real emulator, not trust the route guards in React.
+- Splitting public and private data into two copies, because Firestore can't hide single fields
+- Giving each kind of staff its own role so power in one area doesn't spill into another
+- Writing tests for a big codebase, and being honest in the docs about what is tested and what isn't
+- Wrapping a web app with Capacitor to get iOS and Android builds from the same code
+- Small things matter in a real deployment, like what address a QR code points to inside a mobile WebView
+
+## Credits
+
+I built this project with a lot of help from Claude Code, an AI coding assistant made by Anthropic. 198 of the 322 commits in this repo are co-authored with it (you can see it in the commit messages).
