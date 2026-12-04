@@ -188,4 +188,4 @@ Each folder is explained in [`docs/REPOSITORY_STRUCTURE.md`](docs/REPOSITORY_STR
 
 ## Credits
 
-I built this project with a lot of help from Claude Code, an AI coding assistant made by Anthropic. 198 of the 322 commits in this repo are co-authored with it (you can see it in the commit messages).
+I built this project with a lot of help from Claude Code, an AI coding assistant made by Anthropic. About 200 of the 320+ commits in this repo are co-authored with it (you can see it in the commit messages).
